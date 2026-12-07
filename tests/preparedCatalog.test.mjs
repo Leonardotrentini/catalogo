@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { moduleUrl } from './loadTs.mjs';
+import { zipFiles } from './zipFixture.mjs';
+const { parsePreparedCatalog, readPreparedZip } = await import(await moduleUrl('src/lib/preparedCatalog.ts'));
+const { unitPriceForQty, hasConfirmedPriceForQty, normalizeVolumeDiscounts } = await import(await moduleUrl('src/lib/pricing.ts'));
+const { quantityPriceRanges } = await import(await moduleUrl('src/lib/quantityPriceRanges.ts'));
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQ9sAAAAASUVORK5CYII=', 'base64');
+const product = () => ({ sourceId: 'lote/produto', name: 'Toalha de teste', category: 'Toalhas', description: '', variantMode: 'colors', colors: ['Lilás'], stock: null, dimensions: '', composition: '', weight: '420 g', priceTiers: [{ minQty: 1, maxQty: 49, unitPrice: '13,80' }, { minQty: 50, maxQty: 99, unitPrice: '12,90' }, { minQty: 100, maxQty: 1000, unitPrice: '10,50' }], images: [{ file: 'images/produto.png', color: 'Lilás', isCover: true }] });
+function archive(p = product(), extras = [], path = 'images/produto.png') {
+  const manifest = { schema: 'vesto.prepared-catalog.v1', automaticPublish: false, batchId: 'lote', client: 'Cliente teste', products: [p], excludedProducts: [] };
+  const bytes = zipFiles([{ name: 'catalogo.json', data: Buffer.from(JSON.stringify(manifest)) }, { name: path, data: png }, ...extras]);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+test('importa o ZIP real do exportador, preserva imagens, origem, preços e campos vazios', async () => {
+  const pack = parsePreparedCatalog(archive()), row = pack.rows[0];
+  assert.equal(pack.client, 'Cliente teste');
+  assert.equal(row.draft.preparedData.sourceId, 'lote/produto');
+  assert.equal(row.draft.preparedData.weight, '420 g');
+  assert.equal(row.draft.description, '');
+  assert.equal(row.draft.qty, 0);
+  assert.equal(row.draft.preparedData.stockWasProvided, false);
+  assert.deepEqual(Buffer.from(await row.photos[0].file.arrayBuffer()), png);
+  assert.deepEqual(row.draft.volumeDiscounts, product().priceTiers);
+  assert.equal(row.photos[0].isCover, true);
+});
+test('mantém as fronteiras dos preços e bloqueia quantidades não confirmadas', () => {
+  const { draft } = parsePreparedCatalog(archive()).rows[0];
+  for (const [qty, price] of [[1, 13.8], [49, 13.8], [50, 12.9], [99, 12.9], [100, 10.5], [1000, 10.5]]) {
+    assert.equal(unitPriceForQty(draft, qty), price); assert.equal(hasConfirmedPriceForQty(draft, qty), true);
+  }
+  assert.equal(hasConfirmedPriceForQty(draft, 1001), false);
+  assert.notEqual(unitPriceForQty(draft, 1001), 10.5);
+  assert.equal(quantityPriceRanges(draft.price, draft.volumeDiscounts).at(-1).label, '100 a 1000 unidades');
+  assert.equal(normalizeVolumeDiscounts(draft.volumeDiscounts).at(-1).maxQty, 1000);
+  assert.equal(unitPriceForQty({ price: '13,80', volumeDiscounts: [{ minQty: 100, unitPrice: '10,50' }] }, 1001), 10.5);
+});
+test('rejeita corrupção, arquivos extras, limites sobrepostos, imagem ausente e capa ausente', () => {
+  const corrupt = new Uint8Array(archive()); corrupt[50] ^= 1;
+  assert.throws(() => readPreparedZip(corrupt.buffer));
+  assert.throws(() => parsePreparedCatalog(archive(product(), [{ name: 'images/extra.png', data: png }])));
+  const overlap = product(); overlap.priceTiers[1].minQty = 49;
+  assert.throws(() => parsePreparedCatalog(archive(overlap)), /sobreposição/);
+  const missing = product(); missing.images[0].file = 'images/ausente.png';
+  assert.throws(() => parsePreparedCatalog(archive(missing)), /ausente/);
+  const noCover = product(); noCover.images[0].isCover = false;
+  assert.throws(() => parsePreparedCatalog(archive(noCover)), /capa/);
+  assert.throws(() => readPreparedZip(archive(product(), [], '../image.png')), /inesperado|inválido/);
+});
+test('estampas sortidas não se transformam em seletor de cores', () => {
+  const p = product(); p.variantMode = 'assorted-prints'; p.colors = []; p.images[0].color = null;
+  const row = parsePreparedCatalog(archive(p)).rows[0];
+  assert.deepEqual(row.draft.colors, []); assert.equal(row.draft.preparedData.variantMode, 'assorted-prints');
+});

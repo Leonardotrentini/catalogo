@@ -16,7 +16,20 @@ export interface ProductImage {
 
 export interface VolumeDiscount {
   minQty: number;
+  maxQty?: number;
   unitPrice: string;
+}
+
+export interface PreparedProductData {
+  sourceId: string;
+  batchId: string;
+  client: string;
+  variantMode: "colors" | "assorted-colors" | "assorted-prints" | "gallery";
+  dimensions: string;
+  composition: string;
+  weight: string;
+  colors: string[];
+  stockWasProvided: boolean;
 }
 
 export interface StockLine {
@@ -40,6 +53,7 @@ export interface Product {
   description: string;
   coverType?: "video" | "image";
   volumeDiscounts?: VolumeDiscount[];
+  preparedData?: PreparedProductData;
 }
 
 export interface BrandColors {

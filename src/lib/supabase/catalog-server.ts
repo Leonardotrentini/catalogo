@@ -7,7 +7,7 @@ import { normalizeBrandSellers, normalizeSellers, primaryWhatsAppDigits } from "
 import { normalizeCategories } from "@/lib/categories";
 import { normalizeStock } from "@/lib/stock";
 import { normalizeVideoPosition } from "@/lib/youtube";
-import type { Brand, CatalogColors, Product, ProductImage, VideoItem } from "@/lib/types";
+import type { Brand, CatalogColors, Product, ProductImage, VideoItem, PreparedProductData } from "@/lib/types";
 import { createSupabaseAdminClient } from "./admin";
 import { createSupabasePublicServerClient } from "./public-server";
 
@@ -59,6 +59,7 @@ type ProductRow = {
   description: string;
   cover_type: "video" | "image" | null;
   volume_discounts?: unknown;
+  prepared_data?: PreparedProductData;
   sort_order: number;
 };
 
@@ -77,6 +78,7 @@ function mapProduct(row: ProductRow): Product {
     description: row.description ?? "",
     coverType: row.cover_type ?? undefined,
     volumeDiscounts: normalizeVolumeDiscounts(row.volume_discounts, row.price),
+    preparedData: row.prepared_data ?? undefined,
   };
 }
 

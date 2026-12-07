@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { surfaceColors } from "@/lib/catalogColors";
+import { quantityPriceRanges } from "@/lib/quantityPriceRanges";
 import type { Brand, BrandColors, CartItem, CatalogColors, Product, ProductColorEntry } from "@/lib/types";
 import {
   colorNameFromHex,
@@ -35,6 +36,7 @@ import {
   normalizeVolumeDiscounts,
   unitPriceForQty,
   hasVolumePricing,
+  hasConfirmedPriceForQty,
 } from "@/lib/pricing";
 import { buildPresentationEmbed, buildYoutubePlayerSrc, getYoutubeEmbedUrl, getYoutubeId, getYoutubePosterUrl, getYoutubeThumbnailUrl, isYoutubeShort, normalizeVideoPosition, presentationVideoTitle } from "@/lib/youtube";
 import { normalizeSellers, primaryWhatsAppDigits } from "@/lib/sellers";
@@ -968,6 +970,7 @@ function ProductSheet({
   const pendingUnitPrice = unitPriceForQty(product, pricingQty);
   const pendingTotal = pendingUnitPrice * pendingPieces;
   const volumeTiers = normalizeVolumeDiscounts(product.volumeDiscounts, product.price);
+  const priceRanges = quantityPriceRanges(product.price, volumeTiers);
   const baseUnitPrice = parsePrice(product.price);
   const hasTierPrice = displayUnitPrice < baseUnitPrice;
 
@@ -1268,10 +1271,10 @@ function ProductSheet({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-[14px] font-bold leading-tight" style={{ color: colors.text }}>
-                      Desconto por quantidade
+                      Preços por quantidade
                     </div>
                     <div className="mt-1 text-[12px]" style={{ color: theme.muted }}>
-                      Quanto mais peças, menor o preço
+                      Compre a partir de 1 unidade
                     </div>
                   </div>
                   {cartPieces > 0 && (
@@ -1290,18 +1293,13 @@ function ProductSheet({
 
               <div className="px-2.5 pb-2.5">
                 <div className="space-y-1.5">
-                  {volumeTiers.map((tier, tierIndex) => {
+                  {priceRanges.map((tier, tierIndex) => {
                     const tierPrice = parsePrice(tier.unitPrice);
                     const reached = tierQty >= tier.minQty;
-                    const nextTier = volumeTiers[tierIndex + 1];
+                    const nextTier = priceRanges[tierIndex + 1];
                     const isCurrent =
-                      reached && (!nextTier || tierQty < nextTier.minQty);
-                    const isNextTarget =
-                      !hasTierPrice && tierIndex === 0
-                        ? true
-                        : !reached &&
-                          (tierIndex === 0 || tierQty >= volumeTiers[tierIndex - 1].minQty);
-                    const highlight = isCurrent || (!hasTierPrice && isNextTarget && tierIndex === 0);
+                      reached && (tier.maxQty === undefined || tierQty <= tier.maxQty) && (!nextTier || tierQty < nextTier.minQty);
+                    const highlight = isCurrent;
                     const savePct =
                       baseUnitPrice > 0
                         ? Math.max(0, Math.round(((baseUnitPrice - tierPrice) / baseUnitPrice) * 100))
@@ -1328,10 +1326,7 @@ function ProductSheet({
                               className="text-[13px] font-semibold"
                               style={{ color: highlight ? colors.accent : colors.text }}
                             >
-                              A partir de {tier.minQty}
-                            </span>
-                            <span className="text-[12px]" style={{ color: theme.muted }}>
-                              peça{tier.minQty === 1 ? "" : "s"}
+                              {tier.label}
                             </span>
                             {isCurrent && (
                               <span
@@ -1396,11 +1391,12 @@ function ProductSheet({
                   className="border-t px-3.5 py-2.5 text-[12px]"
                   style={{ borderColor: withAlpha(colors.text, 0.08), color: theme.muted }}
                 >
-                  Leve {volumeTiers[0].minQty}+ peças para desbloquear o 1º desconto
+                  Venda desde 1 unidade. Confira as faixas de preço acima.
                 </div>
               )}
             </div>
           )}
+          {product.preparedData && !hasConfirmedPriceForQty(product, tierQty) && <p role="alert" className="mt-2 text-sm" style={{ color: colors.accent }}>Quantidade fora das faixas confirmadas. Consulte a loja; a finalização fica bloqueada para essa quantidade.</p>}
           <div className="mt-1 text-[11px]" style={{ color: theme.faint }}>
             {matrix
               ? selectionLeft > 0
@@ -1822,6 +1818,7 @@ function CartSheet({
   }, [sellers]);
 
   const pieces = cart.reduce((s, i) => s + i.qty, 0);
+  const unquotedProduct = products.find(product => cart.some(item => item.productId === product.id) && !hasConfirmedPriceForQty(product, pieces));
   const volumeTotal = cartGrandTotal(cart, products);
   const registeredTotal = cartRegisteredGrandTotal(cart);
   const volumeSavings = cartTotalSavings(cart, products);
@@ -1952,6 +1949,11 @@ function CartSheet({
 
   async function sendWhatsApp() {
     setFormError(null);
+    const unquoted = products.find(product => cart.some(item => item.productId === product.id) && !hasConfirmedPriceForQty(product, cartTotalPieces(cart)));
+    if (unquoted) {
+      setFormError(`A quantidade total do pedido está fora das faixas de preço confirmadas de ${unquoted.name}. Reduza a quantidade ou consulte a loja.`);
+      return;
+    }
     const phone = digitsOnly(customerPhone);
     const cep = digitsOnly(customerCep);
     const name = customerName.trim();
@@ -2520,11 +2522,11 @@ function CartSheet({
             <button
               type="button"
               onClick={() => void sendWhatsApp()}
-              disabled={sending}
+              disabled={sending || Boolean(unquotedProduct)}
               className="flex h-14 w-full items-center justify-center rounded-[12px] text-[15px] font-semibold text-white transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
               style={{ background: "#25D366", boxShadow: "0 8px 24px rgba(37,211,102,0.28)" }}
             >
-              {sending ? "Atualizando estoque..." : "Enviar pedido no WhatsApp"}
+              {unquotedProduct ? "Quantidade sem preço confirmado — consulte a loja" : sending ? "Atualizando estoque..." : "Enviar pedido no WhatsApp"}
             </button>
           </div>
         )}

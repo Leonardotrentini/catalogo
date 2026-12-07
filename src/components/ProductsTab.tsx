@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import { ProductCard } from "./ProductCard";
 import { ProductForm } from "./ProductForm";
+import { ProductImportPanel } from "./ProductImportPanel";
+import { PreparedCatalogImportPanel } from "./PreparedCatalogImportPanel";
 import { DEFAULT_CATEGORIES, DEFAULT_SIZES, PRODUCT_COLORS } from "@/lib/constants";
 import {
   countProductsInCategory,
@@ -17,11 +19,14 @@ type ProductDraft = Omit<Product, "id"> & { id?: number };
 
 export function ProductsTab({
   catalogId,
+  catalogLabel,
+  isSuperAdmin = false,
   products,
   storedCategories = [],
   onCategoriesChange,
   onRenameCategory,
   onSaveProduct,
+  onImportProduct,
   onDeleteProduct,
   onReorderProducts,
   customProductColors = [],
@@ -29,11 +34,14 @@ export function ProductsTab({
   onRegisterCustomColor,
 }: {
   catalogId: string;
+  catalogLabel: string;
+  isSuperAdmin?: boolean;
   products: Product[];
   storedCategories?: string[];
   onCategoriesChange: (categories: string[]) => void;
   onRenameCategory: (from: string, to: string) => Promise<void>;
   onSaveProduct: (data: Omit<Product, "id"> & { id?: number }) => Promise<void>;
+  onImportProduct: (data: Omit<Product, "id">) => Promise<void>;
   onDeleteProduct: (productId: number) => Promise<void>;
   onReorderProducts: (ordered: Product[]) => Promise<void>;
   customProductColors?: ProductColorEntry[];
@@ -41,6 +49,8 @@ export function ProductsTab({
   onRegisterCustomColor?: (entry: ProductColorEntry) => void;
 }) {
   const [showForm, setShowForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [showPreparedImport, setShowPreparedImport] = useState(false);
   const [editing, setEditing] = useState<ProductDraft | null>(null);
   const [formKey, setFormKey] = useState("new");
   const [filter, setFilter] = useState("Todos");
@@ -178,6 +188,9 @@ export function ProductsTab({
             Categoria = pasta do catálogo. Produto = peça dentro da pasta. Arraste ⋮⋮ para ordenar.
           </p>
         </div>
+        <div className="flex flex-wrap justify-end gap-2">
+        {isSuperAdmin && <button type="button" onClick={() => { setShowPreparedImport(true); setShowImport(false); }} className="min-h-11 rounded-[10px] border border-[#C9A84C] px-4 text-[13px] font-semibold text-[#C9A84C]">Importar do preparador</button>}
+        {isSuperAdmin && <button type="button" onClick={() => setShowImport(true)} className="min-h-11 rounded-[10px] border border-[#C9A84C] px-4 text-[13px] font-semibold text-[#C9A84C]">Importar produtos</button>}
         <button
           type="button"
           onClick={() =>
@@ -187,7 +200,11 @@ export function ProductsTab({
         >
           {filter !== "Todos" ? "+ Produto nesta categoria" : "+ Produto"}
         </button>
+        </div>
       </div>
+
+      {isSuperAdmin && showImport && <ProductImportPanel catalogId={catalogId} products={products} onSave={onImportProduct} onRegisterCustomColor={onRegisterCustomColor} onClose={() => setShowImport(false)} />}
+      {isSuperAdmin && showPreparedImport && <PreparedCatalogImportPanel catalogId={catalogId} catalogLabel={catalogLabel} products={products} onSave={onImportProduct} onRegisterCustomColor={onRegisterCustomColor} onClose={() => setShowPreparedImport(false)} />}
 
       <section className="mt-5 rounded-[14px] border border-[#1E3A2E] bg-[#0A1F18] p-3">
         <div className="mb-2 text-[13px] font-semibold text-[#C9A84C]">Categorias</div>

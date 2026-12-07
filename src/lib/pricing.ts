@@ -1,5 +1,6 @@
 import type { CartItem, Product, VolumeDiscount } from "./types";
 import { formatMoney, parsePrice } from "./utils";
+import { priceTableError, requiresPriceTable } from './priceTable';
 
 type RawVolumeDiscount = Partial<VolumeDiscount> & { percent?: number };
 
@@ -26,7 +27,9 @@ export function normalizeVolumeDiscounts(raw: unknown, basePrice?: string): Volu
       }
 
       if (!unitPrice) return null;
-      return { minQty: Math.floor(minQty), unitPrice };
+      const maxQty = row.maxQty == null ? undefined : Number(row.maxQty);
+      if (maxQty !== undefined && (!Number.isInteger(maxQty) || maxQty < minQty)) return null;
+      return { minQty: Math.floor(minQty), unitPrice, ...(maxQty === undefined ? {} : { maxQty }) };
     })
     .filter(Boolean)
     .sort((a, b) => a!.minQty - b!.minQty) as VolumeDiscount[];
@@ -42,9 +45,17 @@ export function unitPriceForQty(
 
   let applied = base;
   for (const tier of tiers) {
-    if (qty >= tier.minQty) applied = parsePrice(tier.unitPrice);
+    if (qty >= tier.minQty && (tier.maxQty === undefined || qty <= tier.maxQty)) applied = parsePrice(tier.unitPrice);
   }
   return applied;
+}
+
+/** Imported price tables are explicit: do not finalize unquoted quantities. */
+export function hasConfirmedPriceForQty(product: Pick<Product, "price" | "volumeDiscounts" | "preparedData">, qty: number): boolean {
+  if (!requiresPriceTable(product)) return true;
+  if (priceTableError(product)) return false;
+  return normalizeVolumeDiscounts(product.volumeDiscounts, product.price)
+    .some(tier => qty >= tier.minQty && (tier.maxQty === undefined || qty <= tier.maxQty));
 }
 
 export function lineTotalForProduct(

@@ -23,6 +23,8 @@ import {
 import type { Product, ProductImage, StockLine, VideoItem, VolumeDiscount, ProductColorEntry } from "@/lib/types";
 import { stockTotal, syncStockGrid } from "@/lib/stock";
 import { normalizeVolumeDiscounts } from "@/lib/pricing";
+import { quantityPriceRanges } from "@/lib/quantityPriceRanges";
+import { priceTableError, requiresPriceTable } from '@/lib/priceTable';
 import { prepareProductMediaForSave, uploadImageFile } from "@/lib/mediaUpload";
 import { colorNameFromHex, parsePrice } from "@/lib/utils";
 import { getYoutubeThumbnailUrl, normalizeYoutubeUrl } from "@/lib/youtube";
@@ -254,6 +256,8 @@ export function ProductForm({
     }
 
     let images = form.images;
+    const tableError = priceTableError({ ...form, preparedData: initial?.preparedData }, Boolean(initial && requiresPriceTable(initial)) || requiresPriceTable(form));
+    if (tableError) { setSaveError(tableError); return; }
     let videos = form.videos;
     let coverType = form.coverType;
 
@@ -296,6 +300,7 @@ export function ProductForm({
           : undefined;
       await onSave({
         id: initial?.id,
+        preparedData: initial?.preparedData,
         name: form.name.trim(),
         category: form.category.trim(),
         qty: matrix ? stockTotal(matrix) : form.qty,
@@ -306,7 +311,7 @@ export function ProductForm({
         images: media.images,
         videos: media.videos,
         description: form.description,
-        volumeDiscounts: normalizeVolumeDiscounts(form.volumeDiscounts, form.price),
+        volumeDiscounts: normalizeVolumeDiscounts(form.volumeDiscounts.map(tier => tier.minQty === 1 ? { ...tier, unitPrice: form.price } : tier), form.price),
         coverType: ordered.coverType,
       });
     } catch (err) {
@@ -386,7 +391,7 @@ export function ProductForm({
           <div>
             <div className="field-label mb-0">Desconto progressivo</div>
             <p className="mt-1 text-[11px] text-[#6B7A72]">
-              A partir de X peças, defina o novo valor por unidade.
+              Venda desde 1 unidade. Configure abaixo os descontos para quantidades maiores.
             </p>
           </div>
           <button
@@ -402,6 +407,10 @@ export function ProductForm({
             + Faixa
           </button>
         </div>
+
+        {form.volumeDiscounts.length > 0 && <p className="mb-3 rounded-[10px] border border-[#1E3A2E] bg-[#0F281F] p-3 text-[13px] text-[#A8B5AE]">
+          {quantityPriceRanges(form.price, normalizeVolumeDiscounts(form.volumeDiscounts, form.price))[0].label}: <strong className="text-white">R$ {form.price} por unidade</strong> (preço normal).
+        </p>}
 
         {form.volumeDiscounts.length === 0 ? (
           <p className="text-[12px] text-[#6B7A72]">Nenhuma faixa configurada.</p>
@@ -427,6 +436,9 @@ export function ProductForm({
                     }
                   />
                   <span className="text-[12px] text-[#A8B5AE]">peças</span>
+                  {(tier.maxQty !== undefined || Boolean(initial && requiresPriceTable(initial))) && <label className="text-[12px] text-[#C9A84C]">Até (vazio = sem limite final)
+                    <input aria-label={`Limite final da faixa ${index + 1}`} type="number" min={tier.minQty} value={tier.maxQty ?? ''} className="field-input h-10 w-24" onChange={e => { const maxQty = e.target.value === '' ? undefined : Number(e.target.value); setForm(prev => ({ ...prev, volumeDiscounts: prev.volumeDiscounts.map((row, i) => i === index ? { ...row, maxQty } : row) })); }} />
+                  </label>}
                   <button
                     type="button"
                     onClick={() =>
@@ -448,10 +460,11 @@ export function ProductForm({
                     inputMode="decimal"
                     className="field-input h-10 w-28 py-2 text-[13px]"
                     placeholder={form.price || "25,50"}
-                    value={tier.unitPrice}
+                    value={tier.minQty === 1 ? form.price : tier.unitPrice}
                     onChange={(e) => {
                       setForm((prev) => ({
                         ...prev,
+                        ...(tier.minQty === 1 ? { price: e.target.value } : {}),
                         volumeDiscounts: prev.volumeDiscounts.map((row, i) =>
                           i === index ? { ...row, unitPrice: e.target.value } : row,
                         ),

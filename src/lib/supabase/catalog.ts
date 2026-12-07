@@ -6,8 +6,9 @@ import { normalizeCategories } from "@/lib/categories";
 import { normalizeStock } from "@/lib/stock";
 import { normalizeVideoPosition } from "@/lib/youtube";
 import { normalizeCatalogColors } from "@/lib/catalogColors";
-import type { Brand, CatalogColors, Product, ProductImage, VideoItem } from "@/lib/types";
+import type { Brand, CatalogColors, Product, ProductImage, VideoItem, PreparedProductData } from "@/lib/types";
 import { getSupabase } from "./client";
+import { priceTableError } from '@/lib/priceTable';
 
 export const DEFAULT_CATALOG_SLUG = "default";
 
@@ -64,6 +65,7 @@ type ProductRow = {
   description: string;
   cover_type: "video" | "image" | null;
   volume_discounts?: unknown;
+  prepared_data?: PreparedProductData;
   sort_order: number;
 };
 
@@ -82,6 +84,7 @@ function mapProduct(row: ProductRow): Product {
     description: row.description ?? "",
     coverType: row.cover_type ?? undefined,
     volumeDiscounts: normalizeVolumeDiscounts(row.volume_discounts, row.price),
+    preparedData: row.prepared_data ?? undefined,
   };
 }
 
@@ -180,7 +183,10 @@ export async function upsertProduct(
   catalogId: string,
   product: Omit<Product, "id"> & { id?: number },
   sortOrder?: number,
+  supabase = getSupabase(),
 ): Promise<Product> {
+  const tableError = priceTableError(product);
+  if (tableError) throw new Error(tableError);
   const base = {
     catalog_id: catalogId,
     name: product.name,
@@ -195,13 +201,14 @@ export async function upsertProduct(
     description: product.description,
     cover_type: product.coverType ?? null,
     volume_discounts: normalizeVolumeDiscounts(product.volumeDiscounts, product.price),
+    ...(product.preparedData ? { prepared_data: product.preparedData } : {}),
     updated_at: new Date().toISOString(),
   };
 
   if (product.id) {
     const payload =
       sortOrder === undefined ? base : { ...base, sort_order: sortOrder };
-    const { data, error } = await getSupabase()
+    const { data, error } = await supabase
       .from("products")
       .update(payload)
       .eq("id", product.id)
@@ -213,12 +220,15 @@ export async function upsertProduct(
     return mapProduct(data as ProductRow);
   }
 
-  const { data, error } = await getSupabase()
+  const { data, error } = await supabase
     .from("products")
     .insert({ ...base, sort_order: sortOrder ?? 0 })
     .select("*")
     .single();
-  if (error) throw error;
+  if (error) {
+    if (error.code === "23505" && product.preparedData) throw new Error("Este produto já foi importado neste catálogo. Recarregue para conferir o cadastro existente.");
+    throw error;
+  }
   return mapProduct(data as ProductRow);
 }
 

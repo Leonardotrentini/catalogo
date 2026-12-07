@@ -148,6 +148,17 @@ export function AdminApp({
     }
   }
 
+  async function handleImportProduct(data: Omit<Product, "id">) {
+    if (!isSuperAdmin || !catalogId) throw new Error("Importação restrita ao superadministrador.");
+    const response = await fetch("/api/catalog/products/import", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ catalogId, product: data, sortOrder: products.length }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Falha ao importar produto.");
+    setProducts(previous => [...previous, result.product as Product]);
+  }
+
   async function handleSaveProduct(data: Omit<Product, "id"> & { id?: number }) {
     if (!catalogId) throw new Error("Catálogo não carregado.");
     try {
@@ -304,6 +315,7 @@ export function AdminApp({
           {tab === "produtos" && catalogId && (
             <ProductsTab
               catalogId={catalogId}
+              catalogLabel={`${brand.name || "Catálogo"} (${activeSlug})`}
               products={products}
               storedCategories={brand.categories ?? []}
               onCategoriesChange={(categories) => setBrand((prev) => ({ ...prev, categories }))}
@@ -315,6 +327,8 @@ export function AdminApp({
                 }
               }}
               onSaveProduct={handleSaveProduct}
+              isSuperAdmin={isSuperAdmin}
+              onImportProduct={handleImportProduct}
               onDeleteProduct={handleDeleteProduct}
               onReorderProducts={handleReorderProducts}
               customProductColors={brand.customProductColors ?? []}
