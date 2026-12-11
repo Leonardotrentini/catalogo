@@ -37,6 +37,7 @@ import {
   hasVolumePricing,
 } from "@/lib/pricing";
 import { buildPresentationEmbed, buildYoutubePlayerSrc, getYoutubeEmbedUrl, getYoutubeId, getYoutubePosterUrl, getYoutubeThumbnailUrl, isYoutubeShort, normalizeVideoPosition, presentationVideoTitle } from "@/lib/youtube";
+import { categoryCover } from "@/lib/categories";
 import { normalizeSellers, primaryWhatsAppDigits } from "@/lib/sellers";
 import { readStoredCart, writeStoredCart } from "@/lib/cartStorage";
 import { availableColors, availableSizes, isListedInCatalog, lineQty, usesStockMatrix } from "@/lib/stock";
@@ -243,18 +244,22 @@ export function CatalogPreview({
     const names = [...new Set(shelfProducts.map((p) => p.category).filter(Boolean))];
     return names
       .map((name) => {
-      const items = shelfProducts.filter((p) => p.category === name);
-      const withThumb = items.find((p) => productThumbSrc(p)) ?? items.find((p) => p.videos.length > 0);
-      return {
-        name,
-        count: items.length,
-        cover: withThumb ? productThumbSrc(withThumb) : "",
-        coverVideo: withThumb ? productThumbIsVideo(withThumb) : false,
-        coverPoster: withThumb ? productThumbPoster(withThumb) : "",
-      };
-    })
+        const items = shelfProducts.filter((p) => p.category === name);
+        const customCover = categoryCover(brand.categoryCovers, name);
+        if (customCover) {
+          return { name, count: items.length, cover: customCover, coverVideo: false, coverPoster: "" };
+        }
+        const withThumb = items.find((p) => productThumbSrc(p)) ?? items.find((p) => p.videos.length > 0);
+        return {
+          name,
+          count: items.length,
+          cover: withThumb ? productThumbSrc(withThumb) : "",
+          coverVideo: withThumb ? productThumbIsVideo(withThumb) : false,
+          coverPoster: withThumb ? productThumbPoster(withThumb) : "",
+        };
+      })
       .filter((category) => category.count > 0);
-  }, [shelfProducts]);
+  }, [shelfProducts, brand.categoryCovers]);
 
   const categoryProducts = activeCategory
     ? shelfProducts.filter((p) => p.category === activeCategory)
