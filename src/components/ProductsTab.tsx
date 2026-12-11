@@ -7,6 +7,8 @@ import { ProductImportPanel } from "./ProductImportPanel";
 import { PreparedCatalogImportPanel } from "./PreparedCatalogImportPanel";
 import { DEFAULT_CATEGORIES, DEFAULT_SIZES, PRODUCT_COLORS } from "@/lib/constants";
 import {
+  categoryCover,
+  categoryKey,
   countProductsInCategory,
   duplicateProductDraft,
   mergeCatalogCategories,
@@ -23,6 +25,8 @@ export function ProductsTab({
   isSuperAdmin = false,
   products,
   storedCategories = [],
+  categoryCovers,
+  onChangeCategoryCover,
   onCategoriesChange,
   onRenameCategory,
   onSaveProduct,
@@ -38,7 +42,9 @@ export function ProductsTab({
   isSuperAdmin?: boolean;
   products: Product[];
   storedCategories?: string[];
-  onCategoriesChange: (categories: string[]) => void;
+  categoryCovers?: Record<string, string>;
+  onChangeCategoryCover: (name: string, file: File | null) => Promise<void>;
+  onCategoriesChange: (categories: string[], change?: { from: string; to?: string }) => void;
   onRenameCategory: (from: string, to: string) => Promise<void>;
   onSaveProduct: (data: Omit<Product, "id"> & { id?: number }) => Promise<void>;
   onImportProduct: (data: Omit<Product, "id">) => Promise<void>;
@@ -53,7 +59,8 @@ export function ProductsTab({
   const [showPreparedImport, setShowPreparedImport] = useState(false);
   const [editing, setEditing] = useState<ProductDraft | null>(null);
   const [formKey, setFormKey] = useState("new");
-  const [filter, setFilter] = useState("Todos");
+  const [filter, setFilter] = useState<string | null>(null);
+  const [updatingCover, setUpdatingCover] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragId, setDragId] = useState<number | null>(null);
   const [newCategory, setNewCategory] = useState("");
@@ -86,7 +93,20 @@ export function ProductsTab({
   }, [products, customProductColors]);
 
   const visible =
-    filter === "Todos" ? products : products.filter((p) => p.category === filter);
+    filter === null ? products : products.filter((p) => categoryKey(p.category) === categoryKey(filter));
+  const selectedCover = filter === null ? "" : categoryCover(categoryCovers, filter);
+
+  async function changeCover(name: string, file: File | null) {
+    setCategoryError(null);
+    setUpdatingCover(name);
+    try {
+      await onChangeCategoryCover(name, file);
+    } catch (err) {
+      setCategoryError(err instanceof Error ? err.message : "Não foi possível alterar a capa.");
+    } finally {
+      setUpdatingCover(null);
+    }
+  }
 
   function openEditor(product: ProductDraft | null, key?: string) {
     setEditing(product);
@@ -155,7 +175,7 @@ export function ProductsTab({
     try {
       await onRenameCategory(from, to);
       const nextFolders = folders.map((item) => (item === from ? to : item));
-      onCategoriesChange(normalizeCategories(nextFolders));
+      onCategoriesChange(normalizeCategories(nextFolders), { from, to });
       if (filter === from) setFilter(to);
       setRenaming(null);
       setRenameDraft("");
@@ -173,8 +193,8 @@ export function ProductsTab({
       return;
     }
     if (!window.confirm(`Apagar a categoria "${name}"?`)) return;
-    onCategoriesChange(folders.filter((item) => item !== name));
-    if (filter === name) setFilter("Todos");
+    onCategoriesChange(folders.filter((item) => item !== name), { from: name });
+    if (filter === name) setFilter(null);
   }
 
   return (
@@ -194,11 +214,11 @@ export function ProductsTab({
         <button
           type="button"
           onClick={() =>
-            openEditor(filter !== "Todos" ? { ...emptyDraft(), category: filter } : null)
+            openEditor(filter !== null ? { ...emptyDraft(), category: filter } : null)
           }
           className="h-11 rounded-[10px] bg-[#C9A84C] px-4 text-[13px] font-semibold text-black"
         >
-          {filter !== "Todos" ? "+ Produto nesta categoria" : "+ Produto"}
+          {filter !== null ? "+ Produto nesta categoria" : "+ Produto"}
         </button>
         </div>
       </div>
@@ -232,13 +252,13 @@ export function ProductsTab({
             + Criar categoria
           </button>
         </div>
-        {categoryError && <p className="mt-2 text-[12px] text-[#ef4444]">{categoryError}</p>}
+        {categoryError && <p role="alert" className="mt-2 text-[12px] text-[#ef4444]">{categoryError}</p>}
       </section>
 
       <div className="mt-4 flex flex-wrap gap-2">
         <FilterPill
-          active={filter === "Todos"}
-          onClick={() => setFilter("Todos")}
+          active={filter === null}
+          onClick={() => setFilter(null)}
           label={`Todos (${products.length})`}
         />
         {folders.map((c) => {
@@ -292,6 +312,7 @@ export function ProductsTab({
                   <button
                     type="button"
                     title="Renomear categoria"
+                    disabled={busy || updatingCover !== null}
                     onClick={() => {
                       setRenaming(c);
                       setRenameDraft(c);
@@ -304,6 +325,7 @@ export function ProductsTab({
                   <button
                     type="button"
                     title="Apagar categoria vazia"
+                    disabled={busy || updatingCover !== null}
                     onClick={() => removeCategory(c)}
                     className="flex h-8 w-8 items-center justify-center rounded-full text-[11px] text-[#6B7A72] hover:bg-[#ef444418] hover:text-[#ef4444]"
                   >
@@ -316,12 +338,43 @@ export function ProductsTab({
         })}
       </div>
 
-      {filter !== "Todos" && (
-        <div className="mt-3 rounded-[12px] border border-[#1E3A2E] bg-[#0F281F] px-3 py-2 text-[12px] text-[#A8B5AE]">
-          Pasta aberta: <span className="font-semibold text-[#C9A84C]">{filter}</span>
-          {" · "}
-          {countProductsInCategory(products, filter)} peça
-          {countProductsInCategory(products, filter) === 1 ? "" : "s"}
+      {filter !== null && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-[#1E3A2E] bg-[#0F281F] p-3 text-[12px] text-[#A8B5AE]">
+          {selectedCover && (
+            <img src={selectedCover} alt="" className="h-14 w-14 rounded-lg object-cover" />
+          )}
+          <div className="mr-auto">
+            <div>
+              <span className="font-semibold text-[#C9A84C]">{filter}</span>
+              {" · "}{visible.length} {visible.length === 1 ? "peça" : "peças"}
+            </div>
+            <div>{selectedCover ? "Capa personalizada" : "Capa automática"}</div>
+          </div>
+          <label className="relative inline-flex min-h-11 items-center rounded-lg border border-[#C9A84C] px-3 font-semibold text-[#C9A84C] focus-within:ring-2 focus-within:ring-[#C9A84C]">
+            {updatingCover === filter ? "Atualizando capa…" : selectedCover ? "Trocar capa" : "Escolher capa"}
+            <input
+              type="file"
+              accept="image/*"
+              aria-label={`Escolher imagem de capa para ${filter}`}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+              disabled={busy || renaming !== null || updatingCover !== null}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void changeCover(filter, file);
+              }}
+            />
+          </label>
+          {selectedCover && (
+            <button
+              type="button"
+              disabled={busy || renaming !== null || updatingCover !== null}
+              onClick={() => void changeCover(filter, null)}
+              className="min-h-11 rounded-lg px-3 hover:bg-[#1E3A2E] disabled:opacity-50"
+            >
+              Usar capa automática
+            </button>
+          )}
         </div>
       )}
 
@@ -355,18 +408,18 @@ export function ProductsTab({
         {visible.length === 0 ? (
           <div className="rounded-[14px] border border-dashed border-[#1E3A2E] bg-[#0A1F18] px-4 py-8 text-center">
             <p className="text-[14px] text-[#A8B5AE]">
-              {filter === "Todos"
+              {filter === null
                 ? "Nenhuma peça ainda. Crie uma categoria e adicione o primeiro produto."
                 : "Esta categoria está vazia. Adicione a primeira peça nela."}
             </p>
             <button
               type="button"
               onClick={() =>
-                openEditor(filter !== "Todos" ? { ...emptyDraft(), category: filter } : null)
+                openEditor(filter !== null ? { ...emptyDraft(), category: filter } : null)
               }
               className="mt-4 h-11 rounded-[10px] bg-[#C9A84C] px-4 text-[13px] font-semibold text-black"
             >
-              {filter !== "Todos" ? "+ Produto nesta categoria" : "+ Produto"}
+              {filter !== null ? "+ Produto nesta categoria" : "+ Produto"}
             </button>
           </div>
         ) : (

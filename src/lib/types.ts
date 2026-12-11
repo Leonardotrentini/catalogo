@@ -105,6 +105,7 @@ export interface Brand {
   hideCategories?: boolean;
   /** Pastas do catálogo (podem existir vazias). Produtos usam product.category. */
   categories?: string[];
+  categoryCovers?: Record<string, string>;
   customProductColors?: ProductColorEntry[];
   /** Meta Pixel ID (público no catálogo). */
   metaPixelId?: string;

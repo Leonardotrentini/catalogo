@@ -1,5 +1,14 @@
 import type { Product } from "@/lib/types";
 
+export function categoryKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+export function categoryCover(covers: Record<string, string> | undefined, name: string): string {
+  const src = covers?.[categoryKey(name)];
+  return typeof src === "string" ? src : "";
+}
+
 export function normalizeCategories(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const names: string[] = [];
@@ -25,8 +34,8 @@ export function countProductsInCategory(
   products: Pick<Product, "category">[],
   category: string,
 ): number {
-  const key = category.trim().toLowerCase();
-  return products.filter((product) => product.category.trim().toLowerCase() === key).length;
+  const key = categoryKey(category);
+  return products.filter((product) => categoryKey(product.category) === key).length;
 }
 
 export function duplicateProductDraft(product: Product): Omit<Product, "id"> {

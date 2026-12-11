@@ -11,6 +11,8 @@ import { TopBar } from "./TopBar";
 import { DEFAULT_BRAND, DEFAULT_COLORS } from "@/lib/constants";
 import type { AdminTab, Brand, CatalogColors, Product, ProductColorEntry } from "@/lib/types";
 import { normalizeHex } from "@/lib/utils";
+import { categoryCover, categoryKey } from "@/lib/categories";
+import { uploadImageFile } from "@/lib/mediaUpload";
 import {
   deleteProduct,
   loadCatalog,
@@ -57,6 +59,7 @@ export function AdminApp({
   const [saving, setSaving] = useState(false);
   const hydrated = useRef(false);
   const skipBrandSave = useRef(true);
+  const activeCatalogId = useRef<string | null>(null);
 
   useEffect(() => {
     setActiveSlug(catalogSlug);
@@ -90,6 +93,7 @@ export function AdminApp({
         });
         if (cancelled) return;
         skipBrandSave.current = true;
+        activeCatalogId.current = data.catalogId;
         setCatalogId(data.catalogId);
         setIsPublished(data.isPublished);
         setBrand(data.brand);
@@ -318,9 +322,33 @@ export function AdminApp({
               catalogLabel={`${brand.name || "Catálogo"} (${activeSlug})`}
               products={products}
               storedCategories={brand.categories ?? []}
-              onCategoriesChange={(categories) => setBrand((prev) => ({ ...prev, categories }))}
+              categoryCovers={brand.categoryCovers}
+              onChangeCategoryCover={async (name, file) => {
+                const src = file ? await uploadImageFile(catalogId, file) : "";
+                if (activeCatalogId.current !== catalogId) return;
+                setBrand((prev) => {
+                  const key = categoryKey(name);
+                  const categoryCovers = { ...prev.categoryCovers, [key]: src };
+                  if (!src) delete categoryCovers[key];
+                  return { ...prev, categoryCovers };
+                });
+              }}
+              onCategoriesChange={(categories, change) => setBrand((prev) => {
+                if (!change) return { ...prev, categories };
+                const src = categoryCover(prev.categoryCovers, change.from);
+                if (!src) return { ...prev, categories };
+                const categoryCovers = { ...prev.categoryCovers };
+                delete categoryCovers[categoryKey(change.from)];
+                return {
+                  ...prev,
+                  categories,
+                  categoryCovers: change.to
+                    ? { ...categoryCovers, [categoryKey(change.to)]: src }
+                    : categoryCovers,
+                };
+              })}
               onRenameCategory={async (from, to) => {
-                const targets = products.filter((product) => product.category === from);
+                const targets = products.filter((product) => categoryKey(product.category) === categoryKey(from));
                 for (const product of targets) {
                   const saved = await upsertProduct(catalogId, { ...product, category: to });
                   setProducts((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
