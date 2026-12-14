@@ -33,6 +33,7 @@ const emptyForm = {
   name: "",
   category: "",
   qty: 0,
+  minimumOrderQuantity: 1,
   sizes: [] as string[],
   price: "",
   colors: [] as string[],
@@ -75,6 +76,7 @@ export function ProductForm({
     return {
       name: initial.name,
       category: initial.category,
+      minimumOrderQuantity: initial.minimumOrderQuantity ?? 1,
       qty: initial.qty,
       sizes: [...initial.sizes],
       price: initial.price,
@@ -255,6 +257,10 @@ export function ProductForm({
       return;
     }
 
+    if (initial?.preparedData?.variantMode === "assorted-model-choice" && !form.sizes.length) {
+      setSaveError("Informe os tamanhos disponíveis para os modelos.");
+      return;
+    }
     let images = form.images;
     const tableError = priceTableError({ ...form, preparedData: initial?.preparedData }, Boolean(initial && requiresPriceTable(initial)) || requiresPriceTable(form));
     if (tableError) { setSaveError(tableError); return; }
@@ -305,13 +311,14 @@ export function ProductForm({
         category: form.category.trim(),
         qty: matrix ? stockTotal(matrix) : form.qty,
         stock: stockControl ? matrix : initial?.stock,
+        minimumOrderQuantity: form.minimumOrderQuantity,
         sizes: form.sizes,
         price: form.price,
         colors: form.colors,
         images: media.images,
         videos: media.videos,
         description: form.description,
-        volumeDiscounts: normalizeVolumeDiscounts(form.volumeDiscounts.map(tier => tier.minQty === 1 ? { ...tier, unitPrice: form.price } : tier), form.price),
+        volumeDiscounts: normalizeVolumeDiscounts(form.volumeDiscounts.map(tier => tier.minQty === form.minimumOrderQuantity ? { ...tier, unitPrice: form.price } : tier), form.price),
         coverType: ordered.coverType,
       });
     } catch (err) {
@@ -385,13 +392,26 @@ export function ProductForm({
         </label>
       </div>
 
+      <label className="field-label">Mínimo de peças por produto
+        <input className="field-input" type="number" min={1} step={1} value={form.minimumOrderQuantity || ""} onChange={event => {
+          const minimumOrderQuantity = Number(event.target.value);
+          setForm(prev => ({
+            ...prev,
+            minimumOrderQuantity,
+            volumeDiscounts: prev.volumeDiscounts.map((tier, index) =>
+              index === 0 && tier.minQty === prev.minimumOrderQuantity
+                ? { ...tier, minQty: minimumOrderQuantity }
+                : tier),
+          }));
+        }} />
+      </label>
       {normalPriceConfirmed && (
       <div className="mt-4 rounded-[12px] border border-[#1E3A2E] bg-[#0A1F18] p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <div className="field-label mb-0">Desconto progressivo</div>
             <p className="mt-1 text-[11px] text-[#6B7A72]">
-              Venda desde 1 unidade. Configure abaixo os descontos para quantidades maiores.
+              Venda a partir de {form.minimumOrderQuantity} peça(s). Configure abaixo os descontos para quantidades maiores.
             </p>
           </div>
           <button
@@ -409,7 +429,7 @@ export function ProductForm({
         </div>
 
         {form.volumeDiscounts.length > 0 && <p className="mb-3 rounded-[10px] border border-[#1E3A2E] bg-[#0F281F] p-3 text-[13px] text-[#A8B5AE]">
-          {quantityPriceRanges(form.price, normalizeVolumeDiscounts(form.volumeDiscounts, form.price))[0].label}: <strong className="text-white">R$ {form.price} por unidade</strong> (preço normal).
+          {quantityPriceRanges(form.price, normalizeVolumeDiscounts(form.volumeDiscounts, form.price), form.minimumOrderQuantity)[0].label}: <strong className="text-white">R$ {form.price} por unidade</strong> (preço normal).
         </p>}
 
         {form.volumeDiscounts.length === 0 ? (
@@ -460,11 +480,11 @@ export function ProductForm({
                     inputMode="decimal"
                     className="field-input h-10 w-28 py-2 text-[13px]"
                     placeholder={form.price || "25,50"}
-                    value={tier.minQty === 1 ? form.price : tier.unitPrice}
+                    value={tier.minQty === form.minimumOrderQuantity ? form.price : tier.unitPrice}
                     onChange={(e) => {
                       setForm((prev) => ({
                         ...prev,
-                        ...(tier.minQty === 1 ? { price: e.target.value } : {}),
+                        ...(tier.minQty === form.minimumOrderQuantity ? { price: e.target.value } : {}),
                         volumeDiscounts: prev.volumeDiscounts.map((row, i) =>
                           i === index ? { ...row, unitPrice: e.target.value } : row,
                         ),

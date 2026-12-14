@@ -1,10 +1,10 @@
 import type { VolumeDiscount } from "./types";
 
 /** Display the base price as the first range without changing discount calculation. */
-export function quantityPriceRanges(basePrice: string, discounts: VolumeDiscount[]) {
-  const prices = new Map<number, VolumeDiscount>([[1, { minQty: 1, unitPrice: basePrice }]]);
+export function quantityPriceRanges(basePrice: string, discounts: VolumeDiscount[], minimum = 1) {
+  const prices = new Map<number, VolumeDiscount>([[minimum, { minQty: minimum, unitPrice: basePrice }]]);
   for (const tier of discounts) {
-    if (Number.isInteger(tier.minQty) && tier.minQty >= 1) prices.set(tier.minQty, tier);
+    if (Number.isInteger(tier.minQty) && tier.minQty >= minimum) prices.set(tier.minQty, tier);
   }
   const tiers = [...prices].sort(([a], [b]) => a - b);
   return tiers.map(([minQty, tier], index) => {

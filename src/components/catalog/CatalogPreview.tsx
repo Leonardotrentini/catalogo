@@ -31,6 +31,7 @@ import {
   cartLineSavings,
   cartRegisteredGrandTotal,
   cartTotalPieces,
+  minimumOrderShortfall,
   cartTotalSavings,
   lowestTierUnitPrice,
   normalizeVolumeDiscounts,
@@ -270,7 +271,7 @@ export function CatalogPreview({
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
 
   function addToCart(item: Omit<CartItem, "key">, options?: { silent?: boolean }) {
-    const key = `${item.productId}-${item.color}-${item.size}`;
+    const key = item.model ? JSON.stringify([item.productId, item.color, item.size, item.model]) : `${item.productId}-${item.color}-${item.size}`;
     const product = liveProducts.find((entry) => entry.id === item.productId);
     const max =
       brand.stockControl === true && product && usesStockMatrix(product)
@@ -914,11 +915,14 @@ function ProductSheet({
   const [index, setIndex] = useState(0);
   const [color, setColor] = useState("");
   const [size, setSize] = useState(() =>
-    (stockControl ? availableSizes(product)[0] : product.sizes[0]) ?? "",
+    product.preparedData?.variantMode === "assorted-model-choice" ? "" : (stockControl ? availableSizes(product)[0] : product.sizes[0]) ?? "",
   );
+  const [model, setModel] = useState("");
+  const models = product.preparedData?.variantMode === "assorted-model-choice" ? product.preparedData.models : undefined;
+  const minimum = product.minimumOrderQuantity ?? 1;
   const [pickQty, setPickQty] = useState(1);
   const [pending, setPending] = useState<
-    { id: string; color: string; colorName: string; size: string; qty: number }[]
+    { id: string; color: string; colorName: string; model: string; size: string; qty: number }[]
   >([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
@@ -931,8 +935,8 @@ function ProductSheet({
 
   useEffect(() => {
     if (size && listedSizes.includes(size)) return;
-    setSize(listedSizes[0] ?? "");
-  }, [listedSizes, size]);
+    setSize(models ? "" : listedSizes[0] ?? "");
+  }, [listedSizes, size, models]);
 
   const current = gallery[index] ?? gallery[0];
 
@@ -973,9 +977,10 @@ function ProductSheet({
   const pricingQty = cartPieces + pendingPieces;
   const displayUnitPrice = unitPriceForQty(product, tierQty);
   const pendingUnitPrice = unitPriceForQty(product, pricingQty);
+  const missingPieces = minimumOrderShortfall(product, cart, pendingPieces);
   const pendingTotal = pendingUnitPrice * pendingPieces;
   const volumeTiers = normalizeVolumeDiscounts(product.volumeDiscounts, product.price);
-  const priceRanges = quantityPriceRanges(product.price, volumeTiers);
+  const priceRanges = quantityPriceRanges(product.price, volumeTiers, minimum);
   const baseUnitPrice = parsePrice(product.price);
   const hasTierPrice = displayUnitPrice < baseUnitPrice;
 
@@ -984,8 +989,8 @@ function ProductSheet({
     setIndex(galleryIndexForColor(product, gallery, next));
   }
 
-  function pendingKey(colorValue: string, sizeValue: string) {
-    return `${colorValue}__${sizeValue}`;
+  function pendingKey(colorValue: string, sizeValue: string, choice: string) {
+    return JSON.stringify([colorValue, sizeValue, choice]);
   }
 
   function addToPendingList() {
@@ -995,13 +1000,13 @@ function ProductSheet({
     if (matrix && room <= 0) return;
     const adding = matrix ? Math.min(pickQty, room) : pickQty;
     const colorName = colorValue ? colorLabel(colorValue) : "—";
-    const key = pendingKey(colorValue, sizeValue);
+    const key = pendingKey(colorValue, sizeValue, model);
 
     setPending((prev) => {
-      const existing = prev.find((item) => pendingKey(item.color, item.size) === key);
+      const existing = prev.find((item) => pendingKey(item.color, item.size, item.model) === key);
       if (existing) {
         return prev.map((item) =>
-          pendingKey(item.color, item.size) === key
+          pendingKey(item.color, item.size, item.model) === key
             ? { ...item, qty: item.qty + adding }
             : item,
         );
@@ -1010,6 +1015,7 @@ function ProductSheet({
         ...prev,
         {
           id: `${key}_${Date.now()}`,
+          model,
           color: colorValue,
           colorName,
           size: sizeValue,
@@ -1053,6 +1059,7 @@ function ProductSheet({
           productId: product.id,
           name: product.name,
           color: item.color,
+          model: item.model || undefined,
           colorName: item.colorName,
           size: item.size,
           qty: item.qty,
@@ -1087,7 +1094,7 @@ function ProductSheet({
     (current.videoType === "file" || current.src.startsWith("data:") || current.src.startsWith("blob:"));
 
   const canInclude =
-    (product.colors.length === 0 || color) && (product.sizes.length === 0 || size);
+    (!models || models.includes(model)) && (product.colors.length === 0 || color) && (product.sizes.length === 0 || size);
   const theme = catalogTheme(colors);
   const overlayClass = publicMode ? "fixed inset-0 z-40" : "absolute inset-0 z-40";
   const sheetClass = publicMode
@@ -1267,6 +1274,7 @@ function ProductSheet({
               <>R$ {formatMoney(product.price)}</>
             )}
           </div>
+          {volumeTiers.length === 0 && minimum > 1 && <p>Mínimo de {minimum} peças · R$ {product.price} por peça</p>}
           {volumeTiers.length > 0 && (
             <div
               className="mt-3 overflow-hidden rounded-[14px]"
@@ -1279,7 +1287,7 @@ function ProductSheet({
                       Preços por quantidade
                     </div>
                     <div className="mt-1 text-[12px]" style={{ color: theme.muted }}>
-                      Compre a partir de 1 unidade
+                      Compre a partir de {minimum} {minimum === 1 ? "unidade" : "unidades"}
                     </div>
                   </div>
                   {cartPieces > 0 && (
@@ -1396,12 +1404,12 @@ function ProductSheet({
                   className="border-t px-3.5 py-2.5 text-[12px]"
                   style={{ borderColor: withAlpha(colors.text, 0.08), color: theme.muted }}
                 >
-                  Venda desde 1 unidade. Confira as faixas de preço acima.
+                  Mínimo de {minimum} peça(s) deste produto. Confira as faixas de preço acima.
                 </div>
               )}
             </div>
           )}
-          {product.preparedData && !hasConfirmedPriceForQty(product, tierQty) && <p role="alert" className="mt-2 text-sm" style={{ color: colors.accent }}>Quantidade fora das faixas confirmadas. Consulte a loja; a finalização fica bloqueada para essa quantidade.</p>}
+          {product.preparedData && tierQty >= minimum && !hasConfirmedPriceForQty(product, tierQty) && <p role="alert" className="mt-2 text-sm" style={{ color: colors.accent }}>Quantidade fora das faixas confirmadas. Consulte a loja; a finalização fica bloqueada para essa quantidade.</p>}
           <div className="mt-1 text-[11px]" style={{ color: theme.faint }}>
             {matrix
               ? selectionLeft > 0
@@ -1452,6 +1460,12 @@ function ProductSheet({
             </div>
           )}
 
+          {models && <label className="block">Modelo · Estampas sortidas
+            <select className="field-input" value={model} onChange={event => setModel(event.target.value)}>
+              <option value="">Escolha o modelo</option>
+              {models.map(choice => <option key={choice} value={choice}>{choice}</option>)}
+            </select>
+          </label>}
           {product.sizes.length > 0 && (
             <div className="mt-5">
               <div className="mb-2 text-[12px]">Tamanho</div>
@@ -1548,7 +1562,7 @@ function ProductSheet({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-medium">
-                        {item.colorName} · Tam {item.size}
+                        {item.model || item.colorName} · Tam {item.size}
                       </div>
                       <div className="text-[12px]" style={{ color: colors.accent }}>
                         R$ {formatMoney(pendingUnitPrice)}/un.
@@ -1604,6 +1618,7 @@ function ProductSheet({
             </div>
           )}
 
+          {missingPieces > 0 && <p role="status">Faltam {missingPieces} peça(s) deste produto para atingir o mínimo.</p>}
           <button
             type="button"
             disabled={pending.length === 0}
@@ -1656,7 +1671,7 @@ function ProductSheet({
                   <div className="min-w-0">
                     <div className="truncate text-[13px] font-medium">{product.name}</div>
                     <div className="text-[11px]" style={{ color: theme.muted }}>
-                      {item.colorName} · Tam {item.size} · {item.qty} un.
+                      {item.model || item.colorName} · Tam {item.size} · {item.qty} un.
                     </div>
                   </div>
                   <div className="shrink-0 text-[13px] font-bold" style={{ color: colors.accent }}>
@@ -1823,6 +1838,9 @@ function CartSheet({
   }, [sellers]);
 
   const pieces = cart.reduce((s, i) => s + i.qty, 0);
+  const belowMinimum = products.find(product =>
+    cart.some(item => item.productId === product.id) && minimumOrderShortfall(product, cart) > 0);
+  const minimumMessage = belowMinimum ? `Complete ${belowMinimum.minimumOrderQuantity} peças de ${belowMinimum.name}.` : "";
   const unquotedProduct = products.find(product => cart.some(item => item.productId === product.id) && !hasConfirmedPriceForQty(product, pieces));
   const volumeTotal = cartGrandTotal(cart, products);
   const registeredTotal = cartRegisteredGrandTotal(cart);
@@ -1954,6 +1972,7 @@ function CartSheet({
 
   async function sendWhatsApp() {
     setFormError(null);
+    if (minimumMessage) { setFormError(minimumMessage); return; }
     const unquoted = products.find(product => cart.some(item => item.productId === product.id) && !hasConfirmedPriceForQty(product, cartTotalPieces(cart)));
     if (unquoted) {
       setFormError(`A quantidade total do pedido está fora das faixas de preço confirmadas de ${unquoted.name}. Reduza a quantidade ou consulte a loja.`);
@@ -2205,8 +2224,8 @@ function CartSheet({
                             ) : null}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13px] font-bold">
-                              •{item.name.toUpperCase()} — {item.colorName.toUpperCase()}
+                            <div className="break-words text-[13px] font-bold">
+                              •{item.name.toUpperCase()} — {(item.model || item.colorName).toUpperCase()}
                             </div>
                             <div className="mt-1 text-[12px]">
                               {savings > 0 ? (
@@ -2527,11 +2546,11 @@ function CartSheet({
             <button
               type="button"
               onClick={() => void sendWhatsApp()}
-              disabled={sending || Boolean(unquotedProduct)}
+              disabled={sending || Boolean(minimumMessage) || Boolean(unquotedProduct)}
               className="flex h-14 w-full items-center justify-center rounded-[12px] text-[15px] font-semibold text-white transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
               style={{ background: "#25D366", boxShadow: "0 8px 24px rgba(37,211,102,0.28)" }}
             >
-              {unquotedProduct ? "Quantidade sem preço confirmado — consulte a loja" : sending ? "Atualizando estoque..." : "Enviar pedido no WhatsApp"}
+              {minimumMessage || (unquotedProduct ? "Quantidade sem preço confirmado — consulte a loja" : sending ? "Atualizando estoque..." : "Enviar pedido no WhatsApp")}
             </button>
           </div>
         )}

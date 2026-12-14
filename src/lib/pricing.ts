@@ -79,6 +79,10 @@ export function productQtyInCart(cart: CartItem[], productId: number): number {
   return cart.reduce((sum, item) => (item.productId === productId ? sum + item.qty : sum), 0);
 }
 
+export function minimumOrderShortfall(product: Pick<Product, "id" | "minimumOrderQuantity">, cart: CartItem[], pending = 0): number {
+  return Math.max(0, (product.minimumOrderQuantity ?? 1) - productQtyInCart(cart, product.id) - pending);
+}
+
 export function cartTotalPieces(cart: CartItem[]): number {
   return cart.reduce((sum, item) => sum + item.qty, 0);
 }

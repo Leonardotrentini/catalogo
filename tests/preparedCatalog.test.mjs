@@ -52,3 +52,34 @@ test('estampas sortidas não se transformam em seletor de cores', () => {
   const row = parsePreparedCatalog(archive(p)).rows[0];
   assert.deepEqual(row.draft.colors, []); assert.equal(row.draft.preparedData.variantMode, 'assorted-prints');
 });
+
+test('soma as variantes do shorts e recalcula o mínimo após remover uma linha', async () => {
+  const { minimumOrderShortfall } = await import(await moduleUrl('src/lib/pricing.ts'));
+  const p = product();
+  Object.assign(p, { minimumOrderQuantity: 10, minimumOrderScope: 'product', sizes: ['P','M','G','GG'],
+    priceTiers: [{minQty:10,maxQty:19,unitPrice:'33,90'},{minQty:20,maxQty:null,unitPrice:'30,90'}] });
+  const shorts = { ...parsePreparedCatalog(archive(p)).rows[0].draft, id: 1 };
+  const cart = [{ productId: 1, color: 'Preto', size: 'M', qty: 6 }, { productId: 1, color: 'Verde', size: 'G', qty: 3 }, { productId: 2, qty: 12 }];
+  assert.equal(minimumOrderShortfall(shorts, cart), 1);
+  cart[1].qty = 4;
+  assert.equal(minimumOrderShortfall(shorts, cart), 0);
+  cart[1].qty = 3;
+  cart.push({ productId: 1, qty: 1 });
+  assert.equal(minimumOrderShortfall(shorts, cart), 0);
+  cart.pop();
+  assert.equal(minimumOrderShortfall(shorts, cart), 1);
+  for (const [qty, price] of [[10,33.9],[19,33.9],[20,30.9]]) {
+    assert.ok(hasConfirmedPriceForQty(shorts, qty));
+    assert.equal(unitPriceForQty(shorts, qty), price);
+  }
+});
+
+test('preserva a grade infantil e separa modelos de mesmo tamanho no pedido', async () => {
+  const { formatOrderLines } = await import(await moduleUrl('src/lib/whatsappOrder.ts'));
+  const p = { ...product(), variantMode: 'assorted-model-choice', models: ['Menina','Menino'], sizes: ['1','2','3','4','6','8'] };
+  const { draft } = parsePreparedCatalog(archive(p)).rows[0];
+  assert.deepEqual(draft.sizes, p.sizes);
+  const cart = draft.preparedData.models.map(model => ({ productId: 1, name: p.name, colorName: '', model, size: '4', qty: 1 }));
+  cart[1].qty = 2;
+  assert.match(formatOrderLines(cart), /Menina: 4×1\nMenino: 4×2/);
+});

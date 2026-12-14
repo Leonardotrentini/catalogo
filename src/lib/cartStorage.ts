@@ -13,6 +13,7 @@ function isCartItem(value: unknown): value is CartItem {
     typeof item.name === "string" &&
     typeof item.color === "string" &&
     typeof item.colorName === "string" &&
+    (item.model === undefined || typeof item.model === "string") &&
     typeof item.size === "string" &&
     typeof item.qty === "number" &&
     item.qty > 0 &&
