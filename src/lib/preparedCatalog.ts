@@ -87,15 +87,25 @@ export function parsePreparedCatalog(buffer: ArrayBuffer): PreparedPackage {
     if (!sourceId.startsWith(`${batchId}/`) || !/^[a-z0-9-]+\/[a-z0-9-]+$/.test(sourceId) || sources.has(sourceId)) fail("Origem inválida ou repetida no lote.");
     sources.add(sourceId);
     const variantMode = text(p.variantMode, "Modo de venda", 30) as PreparedProductData["variantMode"];
-    if (!["colors", "assorted-colors", "assorted-prints", "gallery"].includes(variantMode)) fail("Modo de venda não confirmado.");
+    if (!["colors", "assorted-colors", "assorted-prints", "gallery", "assorted-model-choice"].includes(variantMode)) fail("Modo de venda não confirmado.");
     if (!Array.isArray(p.colors) || p.colors.length > 100) fail("Lista de cores inválida.");
+    function labels(value: unknown, label: string): string[] {
+      if (value === undefined) return [];
+      if (!Array.isArray(value) || value.length > 50) return fail(label + " inválidos.");
+      return value.map(entry => text(entry, label, 80).trim() || fail(label + " vazios."));
+    }
+    const sizes = labels(p.sizes, "Tamanhos"), models = labels(p.models, "Modelos");
+    if (variantMode === "assorted-model-choice" && (!sizes.length || !models.length)) fail("Informe modelos e tamanhos.");
+    const minimum = p.minimumOrderQuantity === undefined ? 1 : p.minimumOrderQuantity;
+    if (typeof minimum !== "number" || !Number.isSafeInteger(minimum) || minimum < 1 ||
+      (p.minimumOrderScope !== undefined && p.minimumOrderScope !== "product")) fail("Mínimo por produto inválido.");
     const colors = p.colors.map(c => text(c, "Cor", 80));
     if (variantMode === "colors" && !colors.length) fail("Informe as cores no preparador antes de exportar.");
     if (!Array.isArray(p.priceTiers) || !p.priceTiers.length || p.priceTiers.length > 30) fail("Tabela de preços inválida.");
     const tiers: VolumeDiscount[] = p.priceTiers.map((rawTier, index) => {
       const tier = object(rawTier), minQty = tier.minQty, maxQty = tier.maxQty;
       const unitPrice = text(tier.unitPrice, "Preço", 30);
-      if (!Number.isSafeInteger(minQty) || Number(minQty) < 1 || (index === 0 && minQty !== 1) || (maxQty !== null && (!Number.isSafeInteger(maxQty) || Number(maxQty) < Number(minQty))) || !/^\d{1,8}([,.]\d{1,2})?$/.test(unitPrice) || Number(unitPrice.replace(",", ".")) <= 0) fail("Preço ou limite de quantidade inválido.");
+      if (!Number.isSafeInteger(minQty) || Number(minQty) < 1 || (index === 0 && minQty !== minimum) || (maxQty !== null && (!Number.isSafeInteger(maxQty) || Number(maxQty) < Number(minQty))) || !/^\d{1,8}([,.]\d{1,2})?$/.test(unitPrice) || Number(unitPrice.replace(",", ".")) <= 0) fail("Preço ou limite de quantidade inválido.");
       return { minQty: Number(minQty), ...(maxQty === null ? {} : { maxQty: Number(maxQty) }), unitPrice };
     });
     tiers.forEach((tier, index) => { if (index && (tiers[index - 1].maxQty === undefined || tier.minQty !== tiers[index - 1].maxQty! + 1)) fail("As faixas de preço devem ser contínuas e sem sobreposição."); });
@@ -116,8 +126,8 @@ export function parsePreparedCatalog(buffer: ArrayBuffer): PreparedPackage {
     const draft: ImportDraft = {
       name: text(p.name, "Nome", 200).trim(), category: text(p.category, "Categoria", 200).trim(),
       description: text(p.description, "Descrição", 10000), price: tiers[0].unitPrice, qty: Number(p.stock ?? 0),
-      sizes: [], colors: colorEntries.map(c => c.hex), images: [], videos: [], coverType: "image", volumeDiscounts: tiers,
-      preparedData: { sourceId, batchId, client, variantMode, dimensions: text(p.dimensions, "Medidas"), composition: text(p.composition, "Composição"), weight: text(p.weight, "Peso"), colors, stockWasProvided: p.stock !== null },
+      sizes, minimumOrderQuantity: minimum, colors: colorEntries.map(c => c.hex), images: [], videos: [], coverType: "image", volumeDiscounts: tiers,
+      preparedData: { sourceId, batchId, client, variantMode, models, dimensions: text(p.dimensions, "Medidas"), composition: text(p.composition, "Composição"), weight: text(p.weight, "Peso"), colors, stockWasProvided: p.stock !== null },
     };
     if (!draft.name || !draft.category) fail("Nome e categoria são obrigatórios.");
     const warnings = ["Os descontos seguem a soma das peças do pedido, como no catálogo atual."];

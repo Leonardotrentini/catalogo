@@ -24,7 +24,7 @@ export function formatOrderLines(cart: CartItem[]): string {
       product = { id: item.productId, name: item.name, colors: [] };
       products.push(product);
     }
-    const colorName = item.colorName.trim() || "Sem cor";
+    const colorName = (item.model || item.colorName).trim() || "Sem cor";
     let color = product.colors.find((entry) => entry.name === colorName);
     if (!color) {
       color = { name: colorName, sizes: [] };

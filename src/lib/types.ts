@@ -24,7 +24,8 @@ export interface PreparedProductData {
   sourceId: string;
   batchId: string;
   client: string;
-  variantMode: "colors" | "assorted-colors" | "assorted-prints" | "gallery";
+  variantMode: "colors" | "assorted-colors" | "assorted-prints" | "gallery" | "assorted-model-choice";
+  models?: string[];
   dimensions: string;
   composition: string;
   weight: string;
@@ -39,6 +40,7 @@ export interface StockLine {
 }
 
 export interface Product {
+  minimumOrderQuantity?: number;
   id: number;
   name: string;
   category: string;
@@ -145,6 +147,7 @@ export interface BrandHighlight {
 }
 
 export interface CartItem {
+  model?: string;
   key: string;
   productId: number;
   name: string;
