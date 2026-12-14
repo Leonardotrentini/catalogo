@@ -40,6 +40,7 @@ export interface StockLine {
 }
 
 export interface Product {
+  colorSwatches?: Record<string, string>;
   minimumOrderQuantity?: number;
   id: number;
   name: string;

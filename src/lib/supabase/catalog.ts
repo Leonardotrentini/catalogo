@@ -57,6 +57,7 @@ type ProductRow = {
   category: string;
   qty: number;
   stock?: unknown;
+  color_swatches?: Record<string, string>;
   minimum_order_quantity?: number;
   sizes: string[] | null;
   price: string;
@@ -77,6 +78,7 @@ function mapProduct(row: ProductRow): Product {
     category: row.category ?? "",
     qty: row.qty ?? 0,
     stock: normalizeStock(row.stock),
+    colorSwatches: row.color_swatches ?? {},
     minimumOrderQuantity: row.minimum_order_quantity ?? 1,
     sizes: row.sizes ?? [],
     price: row.price ?? "",
@@ -195,6 +197,7 @@ export async function upsertProduct(
     category: product.category,
     qty: product.qty,
     stock: product.stock ?? null,
+    ...(product.colorSwatches && { color_swatches: product.colorSwatches }),
     minimum_order_quantity: product.minimumOrderQuantity ?? 1,
     sizes: product.sizes,
     price: product.price,
