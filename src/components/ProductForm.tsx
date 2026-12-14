@@ -1,5 +1,7 @@
 "use client";
 
+import { importedColorName, displayTone } from "@/lib/colorSwatches";
+
 import { useEffect, useRef, useState } from "react";
 import { CategorySelect } from "./CategorySelect";
 import { ColorSelect } from "./ColorSelect";
@@ -105,7 +107,12 @@ export function ProductForm({
   );
   const photoRef = useRef<HTMLInputElement>(null);
   const canSave = Boolean(form.name.trim() && form.category.trim());
-  const colorLabel = (hex: string) => colorNameFromHex(hex, customProductColors);
+  const [tones, setTones] = useState<Record<string, string>>(initial?.colorSwatches ?? {});
+  const colorLabel = (hex: string) =>
+    (initial && importedColorName(initial, hex)) ?? colorNameFromHex(hex, customProductColors);
+  const toneFor = (hex: string) =>
+    displayTone({ preparedData: initial?.preparedData, colorSwatches: tones }, hex);
+
   const mediaSlots = buildMediaSlots(form);
   const firstImageSlot = mediaSlots.find((slot) => slot.kind === "image");
   const linkPreview = videoLink.trim() ? getYoutubeThumbnailUrl(videoLink.trim()) : null;
@@ -315,6 +322,7 @@ export function ProductForm({
         sizes: form.sizes,
         price: form.price,
         colors: form.colors,
+        colorSwatches: Object.fromEntries(Object.entries(tones).filter(([key]) => form.colors.includes(key))),
         images: media.images,
         videos: media.videos,
         description: form.description,
@@ -536,7 +544,34 @@ export function ProductForm({
           colors={colorOptions}
           customColors={customProductColors}
           onRegisterColor={onRegisterCustomColor}
+          toneFor={toneFor}
+          labelFor={colorLabel}
         />
+        {form.colors.length > 0 && (
+          <fieldset className="mt-3 rounded-xl border border-[#244236] p-3">
+            <legend className="px-1 text-sm font-semibold">Tons na vitrine</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {form.colors.map(hex => (
+                <div key={hex} className="flex items-center gap-2">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
+                    <input type="color" className="h-9 w-10 shrink-0 cursor-pointer bg-transparent"
+                      value={toneFor(hex)} onChange={event => {
+                        const value = event.target.value;
+                        setTones(prev => ({ ...prev, [hex]: value }));
+                      }} />
+                    <span>{colorLabel(hex)}<small className="block text-[#a8b5ae]">{toneFor(hex)}</small></span>
+                  </label>
+                  {tones[hex] && <button type="button" className="text-xs text-[#C9A84C]"
+                    onClick={() => setTones(prev => {
+                      const next = { ...prev };
+                      delete next[hex];
+                      return next;
+                    })}>Restaurar</button>}
+                </div>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </div>
 
       {stockControl && (form.sizes.length > 0 || form.colors.length > 0) && (
@@ -545,6 +580,7 @@ export function ProductForm({
           sizes={form.sizes}
           stock={syncStockGrid(form.stock, form.colors, form.sizes)}
           colorLabel={colorLabel}
+          toneFor={toneFor}
           legacyQty={stockOn ? null : form.qty}
           onChange={setLineQty}
         />
@@ -642,7 +678,7 @@ export function ProductForm({
                     {slot.kind === "image" && slot.color && (
                       <span
                         className="absolute bottom-1 left-1 h-3 w-3 rounded-full border border-white/40"
-                        style={{ background: slot.color }}
+                        style={{ background: toneFor(slot.color) }}
                       />
                     )}
                   </div>
@@ -676,7 +712,7 @@ export function ProductForm({
                           }
                           className="h-5 w-5 rounded-full transition hover:scale-110"
                           style={{
-                            background: hex,
+                            background: toneFor(hex),
                             outline: linked ? "2px solid #C9A84C" : "1px solid #2a2a2e",
                             outlineOffset: 1,
                           }}
@@ -817,6 +853,7 @@ function StockGrid({
   sizes,
   stock,
   colorLabel,
+  toneFor,
   legacyQty,
   onChange,
 }: {
@@ -824,6 +861,7 @@ function StockGrid({
   sizes: string[];
   stock: StockLine[];
   colorLabel: (hex: string) => string;
+  toneFor: (hex: string) => string;
   legacyQty: number | null;
   onChange: (color: string, size: string, qty: number) => void;
 }) {
@@ -860,7 +898,7 @@ function StockGrid({
                 <td className="pr-2 text-[12px] text-[#A8B5AE]">
                   {color ? (
                     <span className="flex items-center gap-2">
-                      <span className="h-4 w-4 rounded-full border border-white/20" style={{ background: color }} />
+                      <span className="h-4 w-4 rounded-full border border-white/20" style={{ background: toneFor(color) }} />
                       {colorLabel(color)}
                     </span>
                   ) : (

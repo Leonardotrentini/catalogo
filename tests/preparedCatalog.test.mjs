@@ -83,3 +83,20 @@ test('preserva a grade infantil e separa modelos de mesmo tamanho no pedido', as
   cart[1].qty = 2;
   assert.match(formatOrderLines(cart), /Menina: 4×1\nMenino: 4×2/);
 });
+
+test('o tom manual prevalece sobre a sugestão sem mudar a chave da variante', async () => {
+  const { displayTone, confirmedColor } = await import(await moduleUrl('src/lib/colorSwatches.ts'));
+  const p = product();
+  p.colors = ['Azul Marinho', 'Preto'];
+  p.images[0].color = p.colors[0];
+  const key = confirmedColor('Azul Marinho').hex;
+  const original = parsePreparedCatalog(archive(p)).rows[0].draft;
+  assert.equal(displayTone(original, key), '#142044');
+  assert.equal(displayTone(original, original.colors[1]), '#1a1a1a');
+  p.colorSwatches = { 'Azul Marinho': '#102030' };
+  const updated = parsePreparedCatalog(archive(p)).rows[0].draft;
+  assert.deepEqual(updated.colors, original.colors);
+  assert.equal(displayTone(updated, key), '#102030');
+  p.colorSwatches['Azul Marinho'] = 'inválido';
+  assert.throws(() => parsePreparedCatalog(archive(p)), /Tom de cor/);
+});

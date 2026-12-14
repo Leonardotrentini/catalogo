@@ -1,5 +1,7 @@
 "use client";
 
+import { displayTone } from "@/lib/colorSwatches";
+
 import type { Product } from "@/lib/types";
 import { productThumbSrc } from "@/lib/media";
 import { ProductThumbMedia } from "@/components/ProductThumbMedia";
@@ -182,7 +184,7 @@ export function ProductCard({
                   <span
                     key={color}
                     className="h-3.5 w-3.5 rounded-full border border-white/15"
-                    style={{ background: color }}
+                    style={{ background: displayTone(product, color) }}
                     title={color}
                   />
                 ))}

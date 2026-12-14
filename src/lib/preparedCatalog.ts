@@ -1,3 +1,5 @@
+import { confirmedColor } from "./colorSwatches";
+export { confirmedColor } from "./colorSwatches";
 import type { ImportDraft } from "./productImport";
 import type { ProductColorEntry, PreparedProductData, VolumeDiscount } from "./types";
 
@@ -55,14 +57,6 @@ export function readPreparedZip(buffer: ArrayBuffer): Map<string, Uint8Array> {
 export type PreparedPhoto = { file: File; colorName: string | null; isCover: boolean };
 export type PreparedRow = { draft: ImportDraft; photos: PreparedPhoto[]; colorEntries: ProductColorEntry[]; warnings: string[] };
 export type PreparedPackage = { client: string; batchId: string; rows: PreparedRow[]; excludedCount: number };
-
-// Swatches are labels for already confirmed names, never inferred from pixels.
-const swatches: Record<string, string> = { "lilás": "#c4a0e5", rosa: "#ec4899", vermelho: "#dc2626", cinza: "#888888", verde: "#16a34a", "verde-água": "#5cc9ba", branco: "#f5f5f5", "azul-claro": "#93c5fd", "cinza-claro": "#d1d5db", off: "#f0ede5" };
-export function confirmedColor(name: string): ProductColorEntry {
-  // Unknown confirmed names get a deterministic UI swatch, not a claimed fabric color.
-  let hash = 0; for (const char of name) hash = ((hash * 31) + char.charCodeAt(0)) >>> 0;
-  return { name, hex: swatches[name.toLocaleLowerCase("pt-BR")] ?? `#${((hash & 0x7f7f7f) | 0x606060).toString(16).padStart(6, "0")}` };
-}
 
 function imageMime(bytes: Uint8Array): string {
   if (bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71 && bytes[4] === 13 && bytes[5] === 10 && bytes[6] === 26 && bytes[7] === 10) return "image/png";
@@ -123,7 +117,16 @@ export function parsePreparedCatalog(buffer: ArrayBuffer): PreparedPackage {
     if (photos.filter(photo => photo.isCover).length !== 1) fail("Escolha exatamente uma capa no preparador.");
     photos.sort((a, b) => Number(b.isCover) - Number(a.isCover));
     const colorEntries = variantMode === "colors" ? colors.map(confirmedColor) : [];
+    const colorSwatches: Record<string, string> = {};
+    const overrides = p.colorSwatches === undefined ? {} : object(p.colorSwatches);
+    for (const { name, hex } of colorEntries) {
+      if (!Object.hasOwn(overrides, name)) continue;
+      const tone = overrides[name];
+      if (typeof tone !== "string" || !/^#[0-9a-f]{6}$/i.test(tone)) fail("Tom de cor inválido: " + name);
+      colorSwatches[hex] = tone;
+    }
     const draft: ImportDraft = {
+      colorSwatches,
       name: text(p.name, "Nome", 200).trim(), category: text(p.category, "Categoria", 200).trim(),
       description: text(p.description, "Descrição", 10000), price: tiers[0].unitPrice, qty: Number(p.stock ?? 0),
       sizes, minimumOrderQuantity: minimum, colors: colorEntries.map(c => c.hex), images: [], videos: [], coverType: "image", volumeDiscounts: tiers,

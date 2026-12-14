@@ -41,11 +41,15 @@ export function ColorSelect({
   colors,
   customColors = [],
   onRegisterColor,
+  toneFor = hex => hex,
+  labelFor,
 }: {
   value: string[];
   onChange: (colors: string[]) => void;
   colors: string[];
   customColors?: ProductColorEntry[];
+  toneFor?: (hex: string) => string;
+  labelFor?: (hex: string) => string;
   onRegisterColor?: (entry: ProductColorEntry) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -57,7 +61,7 @@ export function ColorSelect({
   const inputRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
-  const label = (hex: string) => colorNameFromHex(hex, customColors);
+  const label = (hex: string) => labelFor?.(hex) ?? colorNameFromHex(hex, customColors);
 
   const options = useMemo(() => {
     const fromCustom = customColors.map((c) => normalizeHex(c.hex));
@@ -166,7 +170,7 @@ export function ColorSelect({
                 key={hex}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#C9A84C55] bg-[#C9A84C22] px-2 py-0.5 text-[12px] font-medium text-[#C9A84C]"
               >
-                <ColorSwatch hex={hex} size={14} />
+                <ColorSwatch hex={toneFor(hex)} size={14} />
                 {label(hex)}
                 <span
                   role="button"
@@ -250,7 +254,7 @@ export function ColorSelect({
                         >
                           ✓
                         </span>
-                        <ColorSwatch hex={hex} />
+                        <ColorSwatch hex={toneFor(hex)} />
                         <span style={{ color: selected ? "#C9A84C" : "#E5E7EB" }}>{label(hex)}</span>
                         <span className="ml-auto text-[11px] text-[#6B7A72]">{hex}</span>
                       </button>

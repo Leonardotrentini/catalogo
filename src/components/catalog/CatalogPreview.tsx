@@ -1,5 +1,7 @@
 "use client";
 
+import { displayTone, importedColorName } from "@/lib/colorSwatches";
+
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { surfaceColors } from "@/lib/catalogColors";
 import { quantityPriceRanges } from "@/lib/quantityPriceRanges";
@@ -460,7 +462,7 @@ export function CatalogPreview({
             colors={surfaceColors(colors, "product")}
             cart={cart}
             publicMode={publicMode}
-            colorLabel={colorLabel}
+            colorLabel={hex => importedColorName(activeProduct, hex) ?? colorLabel(hex)}
             onClose={closeProduct}
             onAdd={(item, options) => addToCart(item, options)}
             onOpenCart={() => {
@@ -658,7 +660,7 @@ function ProductGrid({
             </div>
             <div className="mt-2 flex items-center gap-1">
               {product.colors.slice(0, 4).map((c) => (
-                <span key={c} className="h-3 w-3 rounded-full border border-white/10" style={{ background: c }} />
+                <span key={c} className="h-3 w-3 rounded-full border border-white/10" style={{ background: displayTone(product, c) }} />
               ))}
               {product.colors.length > 4 && (
                 <span className="text-[11px] opacity-60">+{product.colors.length - 4}</span>
@@ -1445,7 +1447,7 @@ function ProductSheet({
                       onClick={() => selectColor(c)}
                       className="h-10 w-10 rounded-[12px] transition hover:scale-110 active:scale-95"
                       style={{
-                        background: c,
+                        background: displayTone(product, c),
                         outline: selected ? `2px solid ${colors.accent}` : `1px solid ${withAlpha(colors.text, 0.2)}`,
                         outlineOffset: 2,
                         cursor: "pointer",
