@@ -1,5 +1,7 @@
 "use client";
 
+import { inferAudience } from "@/lib/audience";
+
 import { displayTone, importedColorName } from "@/lib/colorSwatches";
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -266,9 +268,55 @@ export function CatalogPreview({
       .filter((category) => category.count > 0);
   }, [shelfProducts, brand.categoryCovers]);
 
-  const categoryProducts = activeCategory
+  const [audience, setAudience] = useState("");
+  const [query, setQuery] = useState("");
+  const [filterColor, setFilterColor] = useState("");
+  const [filterSize, setFilterSize] = useState("");
+  const [filterCategory, setFilterCategory] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const scope = activeCategory
     ? shelfProducts.filter((p) => p.category === activeCategory)
-    : [];
+    : shelfProducts;
+  const home = surfaceColors(colors, "home");
+  const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const terms = normalize(query).split(/\s+/).filter(Boolean);
+  const selected = [filterColor, filterSize, filterCategory].filter(Boolean).length;
+  const filtering = !!audience || selected > 0 || terms.length > 0;
+  const audiences = new Set<string>();
+  const tones = new Map<string, string>();
+  const sizes = new Set<string>();
+  const controlled = brand.stockControl === true;
+  const categoryProducts = scope.filter(p => {
+    const group = p.preparedData?.audience ?? inferAudience(p.name, p.category);
+    if (group && group !== "Não definido") audiences.add(group);
+    if (audience && audience !== group) return false;
+    const keys = controlled ? availableColors(p) : p.colors;
+    const names = keys.map(key => {
+      const name = importedColorName(p, key) ?? colorLabel(key);
+      tones.set(key, name);
+      return name;
+    });
+    const options = controlled ? availableSizes(p) : p.sizes;
+    options.forEach(size => sizes.add(size));
+    if (filterCategory && p.category !== filterCategory) return false;
+    if (filterColor && !keys.includes(filterColor)) return false;
+    if (filterSize && !(controlled ? availableSizes(p, filterColor) : options).includes(filterSize)) return false;
+    const text = normalize([p.name, p.category, group, ...names].join(" "));
+    return terms.every(term => text.includes(term));
+  });
+
+  function clearFilters() {
+    setAudience("");
+    setQuery("");
+    setFilterCategory("");
+    setFilterSize("");
+    setFilterColor("");
+  }
+
+  useEffect(() => {
+    clearFilters();
+    setShowFilters(false);
+  }, [activeCategory, catalogSlug]);
 
   const cartCount = cart.reduce((s, i) => s + i.qty, 0);
 
@@ -406,7 +454,81 @@ export function CatalogPreview({
           </button>
         </header>
 
-        {!activeCategory || brand.hideCategories === true ? (
+        <section aria-label="Busca de produtos" className="px-3 py-3 text-sm sm:px-4" style={{ color: home.text, background: home.primary }}>
+          <div className="flex gap-2">
+            <input type="search" enterKeyHint="search" aria-label="Buscar produtos" placeholder="Buscar produtos"
+              onKeyDown={event => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                  setShowFilters(false);
+                }
+              }}
+              className="min-w-0 flex-1 rounded-xl border border-current/20 px-3 text-base"
+              style={{ background: home.card }} value={query} onChange={e => setQuery(e.target.value)} />
+            <button aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 font-semibold sm:px-4"
+              style={{ background: home.text, color: home.card }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>
+              </svg>
+              Filtros{selected > 0 && ` (${selected})`}
+            </button>
+          </div>
+          {audiences.size > (activeCategory ? 1 : 0) && (
+            <div role="group" aria-label="Público" className="mt-3 flex flex-wrap gap-2">
+              {["", "Feminino", "Masculino", "Unissex", "Infantil"].filter(a => !a || audiences.has(a)).map(a => (
+                <button key={a} aria-pressed={audience === a}
+                  onClick={() => { setAudience(a); setFilterCategory(""); setFilterColor(""); setFilterSize(""); }}
+                  className="min-h-11 grow touch-manipulation rounded-full border border-current/20 px-3 py-2 font-medium sm:grow-0"
+                  style={audience === a ? { background: home.text, color: home.card } : { background: home.card }}>
+                  {a || "Todos"}
+                </button>
+              ))}
+            </div>
+          )}
+          {showFilters && (
+            <div className="mt-3 flex flex-wrap gap-2 text-base sm:text-sm">
+              {!activeCategory && !brand.hideCategories && categories.length > 1 && (
+                <select aria-label="Categoria" value={filterCategory} onChange={e => setFilterCategory(e.target.value)}
+                  className="h-11 w-full flex-auto rounded-xl border border-current/20 px-2" style={{ background: home.card }}>
+                  <option value="">Todas as categorias</option>
+                  {categories.filter(c => !audience || scope.some(p => p.category === c.name &&
+                    (p.preparedData?.audience ?? inferAudience(p.name, p.category)) === audience)).map(c => <option key={c.name}>{c.name}</option>)}
+                </select>
+              )}
+              {sizes.size > 0 && (
+                <select aria-label="Tamanho" value={filterSize} onChange={e => setFilterSize(e.target.value)}
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-current/20 px-2" style={{ background: home.card }}>
+                  <option value="">Tamanho</option>
+                  {[...sizes].map(size => <option key={size}>{size}</option>)}
+                </select>
+              )}
+              {tones.size > 0 && (
+                <select aria-label="Cor" value={filterColor} onChange={e => setFilterColor(e.target.value)}
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-current/20 px-2" style={{ background: home.card }}>
+                  <option value="">Cor</option>
+                  {[...tones].map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+                </select>
+              )}
+            </div>
+          )}
+          {filtering && (
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
+              <span role="status">{categoryProducts.length === 0 ? "Nenhum produto encontrado" :
+                categoryProducts.length === 1 ? "1 produto" : `${categoryProducts.length} produtos`}</span>
+              <button className="min-h-11 shrink-0 underline" onClick={clearFilters}>Limpar filtros</button>
+              {showFilters && categoryProducts.length > 0 && (
+                <button className="min-h-11 w-full rounded-xl font-semibold lg:hidden"
+                  style={{ background: home.text, color: home.card }}
+                  onClick={() => setShowFilters(false)}>
+                  Ver {categoryProducts.length === 1 ? "produto" : "produtos"}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+        {!filtering && (!activeCategory || brand.hideCategories === true) ? (
           <HomeView
             brand={brand}
             colors={surfaceColors(colors, "home")}

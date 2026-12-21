@@ -80,6 +80,8 @@ export function parsePreparedCatalog(buffer: ArrayBuffer): PreparedPackage {
     const p = object(raw), sourceId = text(p.sourceId, "Origem", 170);
     if (!sourceId.startsWith(`${batchId}/`) || !/^[a-z0-9-]+\/[a-z0-9-]+$/.test(sourceId) || sources.has(sourceId)) fail("Origem inválida ou repetida no lote.");
     sources.add(sourceId);
+    const audience = p.audience;
+    if (audience != null && audience !== "Feminino" && audience !== "Masculino" && audience !== "Unissex" && audience !== "Infantil" && audience !== "Não definido") fail("Público inválido.");
     const variantMode = text(p.variantMode, "Modo de venda", 30) as PreparedProductData["variantMode"];
     if (!["colors", "assorted-colors", "assorted-prints", "gallery", "assorted-model-choice"].includes(variantMode)) fail("Modo de venda não confirmado.");
     if (!Array.isArray(p.colors) || p.colors.length > 100) fail("Lista de cores inválida.");
@@ -130,7 +132,7 @@ export function parsePreparedCatalog(buffer: ArrayBuffer): PreparedPackage {
       name: text(p.name, "Nome", 200).trim(), category: text(p.category, "Categoria", 200).trim(),
       description: text(p.description, "Descrição", 10000), price: tiers[0].unitPrice, qty: Number(p.stock ?? 0),
       sizes, minimumOrderQuantity: minimum, colors: colorEntries.map(c => c.hex), images: [], videos: [], coverType: "image", volumeDiscounts: tiers,
-      preparedData: { sourceId, batchId, client, variantMode, models, dimensions: text(p.dimensions, "Medidas"), composition: text(p.composition, "Composição"), weight: text(p.weight, "Peso"), colors, stockWasProvided: p.stock !== null },
+      preparedData: { sourceId, batchId, client, audience: audience ?? undefined, variantMode, models, dimensions: text(p.dimensions, "Medidas"), composition: text(p.composition, "Composição"), weight: text(p.weight, "Peso"), colors, stockWasProvided: p.stock !== null },
     };
     if (!draft.name || !draft.category) fail("Nome e categoria são obrigatórios.");
     const warnings = ["Os descontos seguem a soma das peças do pedido, como no catálogo atual."];

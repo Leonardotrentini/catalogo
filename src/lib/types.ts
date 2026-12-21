@@ -21,6 +21,7 @@ export interface VolumeDiscount {
 }
 
 export interface PreparedProductData {
+  audience?: "Feminino" | "Masculino" | "Unissex" | "Infantil" | "Não definido";
   sourceId: string;
   batchId: string;
   client: string;

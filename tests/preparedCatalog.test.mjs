@@ -100,3 +100,17 @@ test('o tom manual prevalece sobre a sugestão sem mudar a chave da variante', a
   p.colorSwatches['Azul Marinho'] = 'inválido';
   assert.throws(() => parsePreparedCatalog(archive(p)), /Tom de cor/);
 });
+test('público do pacote é independente da categoria e aceita lotes anteriores', async () => {
+  const { inferAudience } = await import(await moduleUrl('src/lib/audience.ts'));
+  for (const audience of ['Feminino', 'Masculino', 'Unissex', 'Infantil', 'Não definido', undefined]) {
+    const { draft } = parsePreparedCatalog(archive({ ...product(), category: 'Shorts', audience })).rows[0];
+    assert.equal(draft.preparedData.audience, audience);
+    assert.equal(draft.category, 'Shorts');
+  }
+  assert.throws(() => parsePreparedCatalog(archive({ ...product(), audience: 'inválido' })), /Público/);
+  assert.equal(inferAudience('Blusa', 'Cropped Feminino'), 'Feminino');
+  assert.equal(inferAudience('Shorts Masculino', 'Shorts'), 'Masculino');
+  assert.equal(inferAudience('Camiseta Unissex', 'Camisetas'), 'Unissex');
+  assert.equal(inferAudience('Conjunto Infantil', 'Praia'), 'Infantil');
+  assert.equal(inferAudience('Camiseta rosa', 'Camisetas'), '');
+});
