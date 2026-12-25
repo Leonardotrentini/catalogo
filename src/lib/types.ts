@@ -20,7 +20,15 @@ export interface VolumeDiscount {
   unitPrice: string;
 }
 
+export interface ClosedKit {
+  units: number;
+  contents: string;
+  grade?: string;
+  colors?: string;
+  options: { qty: number; total: string }[];
+}
 export interface PreparedProductData {
+  kit?: ClosedKit;
   audience?: "Feminino" | "Masculino" | "Unissex" | "Infantil" | "Não definido";
   sourceId: string;
   batchId: string;

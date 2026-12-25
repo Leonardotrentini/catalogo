@@ -1,3 +1,5 @@
+import { validKit } from "./priceTable";
+import type { ClosedKit } from "./types";
 import { confirmedColor } from "./colorSwatches";
 export { confirmedColor } from "./colorSwatches";
 import type { ImportDraft } from "./productImport";
@@ -97,7 +99,9 @@ export function parsePreparedCatalog(buffer: ArrayBuffer): PreparedPackage {
       (p.minimumOrderScope !== undefined && p.minimumOrderScope !== "product")) fail("Mínimo por produto inválido.");
     const colors = p.colors.map(c => text(c, "Cor", 80));
     if (variantMode === "colors" && !colors.length) fail("Informe as cores no preparador antes de exportar.");
-    if (!Array.isArray(p.priceTiers) || !p.priceTiers.length || p.priceTiers.length > 30) fail("Tabela de preços inválida.");
+    const kit=p.kit as ClosedKit | undefined;
+    if (kit !== undefined && (!validKit(kit) || kit.options[0].qty !== minimum)) fail("Tabela de kits inválida.");
+    if (!Array.isArray(p.priceTiers) || (kit ? p.priceTiers.length !== 0 : !p.priceTiers.length) || p.priceTiers.length > 30) fail("Tabela de preços inválida.");
     const tiers: VolumeDiscount[] = p.priceTiers.map((rawTier, index) => {
       const tier = object(rawTier), minQty = tier.minQty, maxQty = tier.maxQty;
       const unitPrice = text(tier.unitPrice, "Preço", 30);
@@ -130,12 +134,12 @@ export function parsePreparedCatalog(buffer: ArrayBuffer): PreparedPackage {
     const draft: ImportDraft = {
       colorSwatches,
       name: text(p.name, "Nome", 200).trim(), category: text(p.category, "Categoria", 200).trim(),
-      description: text(p.description, "Descrição", 10000), price: tiers[0].unitPrice, qty: Number(p.stock ?? 0),
+      description: text(p.description, "Descrição", 10000), price: kit ? (Number(kit.options[0].total.replace(",", "."))/minimum).toFixed(2).replace(".",",") : tiers[0].unitPrice, qty: Number(p.stock ?? 0),
       sizes, minimumOrderQuantity: minimum, colors: colorEntries.map(c => c.hex), images: [], videos: [], coverType: "image", volumeDiscounts: tiers,
-      preparedData: { sourceId, batchId, client, audience: audience ?? undefined, variantMode, models, dimensions: text(p.dimensions, "Medidas"), composition: text(p.composition, "Composição"), weight: text(p.weight, "Peso"), colors, stockWasProvided: p.stock !== null },
+      preparedData: { ...(kit ? {kit} : {}), sourceId, batchId, client, audience: audience ?? undefined, variantMode, models, dimensions: text(p.dimensions, "Medidas"), composition: text(p.composition, "Composição"), weight: text(p.weight, "Peso"), colors, stockWasProvided: p.stock !== null },
     };
     if (!draft.name || !draft.category) fail("Nome e categoria são obrigatórios.");
-    const warnings = ["Os descontos seguem a soma das peças do pedido, como no catálogo atual."];
+    const warnings = kit ? ["Venda somente nas quantidades de kits indicadas. O total independe dos outros produtos."] : ["Os descontos seguem a soma das peças do pedido, como no catálogo atual."];
     if (p.stock === null) warnings.push("Estoque não informado: será cadastrado como zero. Ajuste antes de vender.");
     if (tiers.at(-1)?.maxQty !== undefined) warnings.push(`Preços confirmados até ${tiers.at(-1)!.maxQty} peças no pedido. Quantidades maiores exigem nova confirmação e ficam bloqueadas na finalização.`);
     return { draft, photos, colorEntries, warnings };

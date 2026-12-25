@@ -1,3 +1,4 @@
+import { validKit } from "@/lib/priceTable";
 import { NextResponse } from "next/server";
 import { applyStockSale, normalizeStock, stockTotal, usesStockMatrix } from "@/lib/stock";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
   const ids = [...new Set(sales.map((item) => item.productId))];
   const { data: rows, error: productsError } = await admin
     .from("products")
-    .select("id, stock, name")
+    .select("id, stock, name, prepared_data")
     .eq("catalog_id", catalog.id)
     .in("id", ids);
 
@@ -66,6 +67,12 @@ export async function POST(request: Request) {
 
   for (const productId of ids) {
     const row = byId.get(productId);
+    const kit=row?.prepared_data?.kit;
+    if(kit) {
+      const lines=items.filter(i=>Number(i.productId)===productId);
+      if(!validKit(kit) || lines.length!==1 || !kit.options.some((o:{qty:number})=>o.qty===lines[0].qty))
+        return NextResponse.json({error:"Quantidade de kits não permitida."},{status:400});
+    }
     const stock = normalizeStock(row?.stock);
     if (!row || !usesStockMatrix({ stock })) continue;
 

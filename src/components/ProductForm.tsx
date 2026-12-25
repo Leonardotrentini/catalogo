@@ -366,11 +366,11 @@ export function ProductForm({
           )}
         </label>
         <label className="block">
-          <span className="field-label">Valor (R$)</span>
+          <span className="field-label">{initial?.preparedData?.kit ? "Referência por kit (R$)" : "Valor (R$)"}</span>
           <div className="flex flex-wrap gap-2">
             <input
               className="field-input min-w-0 flex-1"
-              placeholder="30.00"
+              readOnly={!!initial?.preparedData?.kit} placeholder="30.00"
               value={form.price}
               onChange={(e) => {
                 setForm((prev) => ({ ...prev, price: e.target.value }));
@@ -400,6 +400,10 @@ export function ProductForm({
         </label>
       </div>
 
+      {initial?.preparedData?.kit ? <div className="mt-4 rounded-xl border p-4 text-sm">
+        <strong>Kits fechados · {initial.preparedData.kit.contents}</strong>
+        {initial.preparedData.kit.options.map(o=><p key={o.qty}>{o.qty} kit(s) · R$ {o.total} no total</p>)}
+      </div> : <>
       <label className="field-label">Mínimo de peças por produto
         <input className="field-input" type="number" min={1} step={1} value={form.minimumOrderQuantity || ""} onChange={event => {
           const minimumOrderQuantity = Number(event.target.value);
@@ -508,6 +512,7 @@ export function ProductForm({
       </div>
       )}
 
+      </>}
       <div className="mt-3">
         <div className="field-label">Categoria (pasta)</div>
         <p className="mb-2 text-[11px] leading-relaxed text-[#6B7A72]">
