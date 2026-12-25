@@ -4,6 +4,7 @@ import type { CartItem } from "@/lib/types";
 const WHATSAPP_URL_LIMIT = 3800;
 
 export function formatSizeQty(size: string, qty: number): string {
+  if(size==="Kit") return qty===1?"1 kit":qty+" kits";
   const label = size.trim() || "—";
   // "G1" + 3 must not become "G13". Letters only stay as P3, GG3.
   if (/\d/.test(label)) return `${label}×${qty}`;
@@ -62,7 +63,7 @@ export function buildWhatsAppOrderMessage(input: {
   influencerName?: string;
   couponDiscount?: string;
 }): string {
-  const piecesLabel = input.pieces === 1 ? "1 peça" : `${input.pieces} peças`;
+  const piecesLabel = input.cart.some(i=>i.size==="Kit") ? (input.pieces===1?"1 item":input.pieces+" itens") : input.pieces === 1 ? "1 peça" : `${input.pieces} peças`;
   const hasDiscount = Number(input.savings) > 0;
   const summary = hasDiscount
     ? `${piecesLabel}\nValor registrado: R$ ${input.registeredTotal}\nEconomia: R$ ${input.savings}\n*Total com desconto: R$ ${input.total}*`

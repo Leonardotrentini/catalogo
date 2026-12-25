@@ -114,3 +114,23 @@ test('público do pacote é independente da categoria e aceita lotes anteriores'
   assert.equal(inferAudience('Conjunto Infantil', 'Praia'), 'Infantil');
   assert.equal(inferAudience('Camiseta rosa', 'Camisetas'), '');
 });
+
+test('kits usam totais fechados em carrinho misto e recusam lacunas', async () => {
+  const {cartGrandTotal, pricingQuantity, lineTotalForProduct}=await import(await moduleUrl('src/lib/pricing.ts'));
+  const options=[1,2,3,4,5,10].map((qty,i)=>({qty,total:['550,00','1059,00','1549,00','2030,00','2500,00','4798,00'][i]}));
+  const input={...product(),variantMode:'gallery',priceTiers:[],kit:{units:20,contents:'20 conjuntos',options}};
+  const p={...parsePreparedCatalog(archive(input)).rows[0].draft,id:1};
+  for(const {qty,total} of options){
+    const cart=[{productId:1,qty},{productId:2,qty:7,price:'12,00'}];
+    assert.equal(pricingQuantity(p,cart),qty);
+    assert.equal(hasConfirmedPriceForQty(p,qty),true);
+    assert.equal(cartGrandTotal(cart,[p]),Number(total.replace(',','.'))+84);
+  }
+  for(const qty of [0,1.5,6,7,8,9,11]){
+    assert.equal(hasConfirmedPriceForQty(p,qty),false);
+    assert.throws(()=>lineTotalForProduct(p,qty));
+  }
+  for (const bad of [[],[options[0],options[0]],[{qty:1,total:'0'}]]) {
+    assert.throws(()=>parsePreparedCatalog(archive({...input,kit:{...input.kit,options:bad}})));
+  }
+});
